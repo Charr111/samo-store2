@@ -545,6 +545,43 @@ function normalizeStoredProducts(
   return ensureHomepageMerchandisingDefaults(syncFullSetsWithCatalog(normalized));
 }
 
+function hasPopulatedProductImages(
+  p: ProductItem | null | undefined
+): boolean {
+  if (!p) return false;
+  if (typeof p.imageUrl === 'string' && p.imageUrl.trim().length > 0) {
+    return true;
+  }
+  if (
+    Array.isArray(p.galleryUrls) &&
+    p.galleryUrls.some((u) => typeof u === 'string' && u.trim().length > 0)
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(p.colorVariants) &&
+    p.colorVariants.some(
+      (v) =>
+        (typeof v.imageUrl === 'string' && v.imageUrl.trim().length > 0) ||
+        (Array.isArray(v.galleryUrls) &&
+          v.galleryUrls.some(
+            (u) => typeof u === 'string' && u.trim().length > 0
+          ))
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function pickRichestProduct(
+  candidates: Array<ProductItem | null | undefined>
+): ProductItem | null {
+  const valid = candidates.filter((c): c is ProductItem => Boolean(c));
+  if (valid.length === 0) return null;
+  return valid.find(hasPopulatedProductImages) || valid[0];
+}
+
 export default function App() {
   // Resolve initial route, category, and direct product from URL (e.g. /women/jacket or /women/jacket/avenue-heavy-cow-leather-biker-jacket)
   const initialParsedUrl = useMemo(() => {
@@ -672,7 +709,14 @@ export default function App() {
     loadStored(STORAGE_KEYS.cart, [])
   );
   const [activeProductModal, setActiveProductModal] =
-    useState<ProductItem | null>(() => initialParsedUrl.matchedProduct);
+    useState<ProductItem | null>(() =>
+      initialParsedUrl.matchedProduct
+        ? pickRichestProduct([
+            products.find((p) => p.id === initialParsedUrl.matchedProduct?.id),
+            initialParsedUrl.matchedProduct,
+          ])
+        : null
+    );
   const activeProductModalRef = useRef<ProductItem | null>(activeProductModal);
   activeProductModalRef.current = activeProductModal;
   const productsRef = useRef<ProductItem[]>(products);
@@ -1125,43 +1169,6 @@ export default function App() {
     newsletterPopupConfig.maxTimesPerDay,
   ]);
 
-  const hasPopulatedProductImages = (
-    p: ProductItem | null | undefined
-  ): boolean => {
-    if (!p) return false;
-    if (typeof p.imageUrl === 'string' && p.imageUrl.trim().length > 0) {
-      return true;
-    }
-    if (
-      Array.isArray(p.galleryUrls) &&
-      p.galleryUrls.some((u) => typeof u === 'string' && u.trim().length > 0)
-    ) {
-      return true;
-    }
-    if (
-      Array.isArray(p.colorVariants) &&
-      p.colorVariants.some(
-        (v) =>
-          (typeof v.imageUrl === 'string' && v.imageUrl.trim().length > 0) ||
-          (Array.isArray(v.galleryUrls) &&
-            v.galleryUrls.some(
-              (u) => typeof u === 'string' && u.trim().length > 0
-            ))
-      )
-    ) {
-      return true;
-    }
-    return false;
-  };
-
-  const pickRichestProduct = (
-    candidates: Array<ProductItem | null | undefined>
-  ): ProductItem | null => {
-    const valid = candidates.filter((c): c is ProductItem => Boolean(c));
-    if (valid.length === 0) return null;
-    return valid.find(hasPopulatedProductImages) || valid[0];
-  };
-
   useEffect(() => {
     const win = window as unknown as {
       __samoBagOpen?: boolean;
@@ -1359,7 +1366,12 @@ export default function App() {
         (hasHydratedRemoteCatalog && !userNavigatedManuallyRef.current)
       ) {
         if (parsed.matchedProduct && !activeProductModal) {
-          setActiveProductModal(parsed.matchedProduct);
+          setActiveProductModal(
+            pickRichestProduct([
+              products.find((p) => p.id === parsed.matchedProduct?.id),
+              parsed.matchedProduct,
+            ])
+          );
         }
         if (parsed.route && parsed.route !== currentRoute) {
           setCurrentRoute(parsed.route);
@@ -1371,7 +1383,8 @@ export default function App() {
           setSelectedCategory(parsed.selectedCategory);
         }
         directUrlInitializedRef.current = true;
-      } else if (activeProductModal) {
+      }
+      if (activeProductModal) {
         const richerFromCatalog = pickRichestProduct([
           products.find((p) => p.id === activeProductModal.id),
           parsed.matchedProduct?.id === activeProductModal.id
@@ -1593,6 +1606,34 @@ export default function App() {
           lastPushedSheetsQuantitySignature =
             buildProductsQuantitySignature(normalizedRemoteProducts);
           setProducts(normalizedRemoteProducts);
+          if (activeProductModalRef.current) {
+            const currentModal = activeProductModalRef.current;
+            const richerRemote = pickRichestProduct([
+              normalizedRemoteProducts.find((p) => p.id === currentModal.id),
+              currentModal,
+            ]);
+            if (
+              richerRemote &&
+              !hasPopulatedProductImages(currentModal) &&
+              hasPopulatedProductImages(richerRemote)
+            ) {
+              setActiveProductModal(richerRemote);
+            }
+          }
+          if (cartReturnProductRef.current) {
+            const currentReturn = cartReturnProductRef.current;
+            const richerReturn = pickRichestProduct([
+              normalizedRemoteProducts.find((p) => p.id === currentReturn.id),
+              currentReturn,
+            ]);
+            if (
+              richerReturn &&
+              !hasPopulatedProductImages(currentReturn) &&
+              hasPopulatedProductImages(richerReturn)
+            ) {
+              cartReturnProductRef.current = richerReturn;
+            }
+          }
         }
 
         const excludedCategorySeedIds = useAdminStateEndpoint
@@ -2032,18 +2073,37 @@ export default function App() {
     selectedColorImage?: string,
     selectedSetSizes?: SelectedSetPieceSize[]
   ) => {
+    const liveProduct =
+      pickRichestProduct([
+        productsRef.current.find((p) => p.id === product.id),
+        product,
+      ]) || product;
     const availableForSize = getMaxAvailableForCartSelection(
-      product,
+      liveProduct,
       selectedSize,
       selectedColor,
       selectedSetSizes
     );
-    if (availableForSize <= 0 || !product.inStock) return;
+    if (availableForSize <= 0 || !liveProduct.inStock) return;
+
+    const matchedColorVariant =
+      selectedColor && Array.isArray(liveProduct.colorVariants)
+        ? liveProduct.colorVariants.find(
+            (v) =>
+              v.colorName.trim().toLowerCase() ===
+              selectedColor.trim().toLowerCase()
+          )
+        : undefined;
+    const resolvedColorImage =
+      selectedColorImage ||
+      matchedColorVariant?.imageUrl ||
+      liveProduct.imageUrl ||
+      undefined;
 
     setCartItems((prev) => {
       const existingIndex = prev.findIndex(
         (ci) =>
-          ci.product.id === product.id &&
+          ci.product.id === liveProduct.id &&
           ci.selectedSize === selectedSize &&
           (ci.selectedColor || '') === (selectedColor || '')
       );
@@ -2051,6 +2111,11 @@ export default function App() {
         const updated = [...prev];
         updated[existingIndex] = {
           ...updated[existingIndex],
+          product:
+            pickRichestProduct([liveProduct, updated[existingIndex].product]) ||
+            liveProduct,
+          selectedColorImage:
+            resolvedColorImage || updated[existingIndex].selectedColorImage,
           quantity: Math.min(
             availableForSize,
             updated[existingIndex].quantity + 1
@@ -2058,35 +2123,35 @@ export default function App() {
         };
         return updated;
       }
-      const resolvedGarmentCode = resolveProductGarmentCode(product, {
+      const resolvedGarmentCode = resolveProductGarmentCode(liveProduct, {
         selectedColor,
         selectedSetSizes,
-        allProducts: products,
+        allProducts: productsRef.current,
       });
       return [
         ...prev,
         {
-          product,
+          product: liveProduct,
           selectedSize,
           selectedSetSizes,
           selectedColor,
-          selectedColorImage,
+          selectedColorImage: resolvedColorImage,
           garmentCode: resolvedGarmentCode || undefined,
           quantity: 1,
         },
       ];
     });
 
-    const effectivePrice = getEffectiveProductPrice(product).effectivePrice;
+    const effectivePrice = getEffectiveProductPrice(liveProduct).effectivePrice;
     pushGtmEcommerceEvent('add_to_cart', {
       currency: 'USD',
       value: effectivePrice,
       items: [
         {
-          item_id: product.garmentCode || product.id,
-          item_name: product.name,
-          item_category: product.category,
-          item_category2: product.department,
+          item_id: liveProduct.garmentCode || liveProduct.id,
+          item_name: liveProduct.name,
+          item_category: liveProduct.category,
+          item_category2: liveProduct.department,
           item_variant: [selectedColor, selectedSize].filter(Boolean).join(' / '),
           price: effectivePrice,
           quantity: 1,
