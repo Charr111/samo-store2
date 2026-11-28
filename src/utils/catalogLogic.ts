@@ -1761,7 +1761,7 @@ export function calculateOrderTotals(
     Number.isFinite(shippingConfig.freeShippingThreshold) &&
     shippingConfig.freeShippingThreshold >= 0
       ? Math.round(shippingConfig.freeShippingThreshold * 100) / 100
-      : 80;
+      : 100;
 
   let deliveryFee = 0;
   if (deliveryMethod === 'Standard Delivery') {

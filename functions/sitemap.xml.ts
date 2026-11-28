@@ -6,6 +6,7 @@ import {
 import {
   buildCategoryUrl,
   buildProductUrl,
+  normalizeKidsCategoryName,
 } from '../src/utils/catalogLogic.ts';
 import { readCatalogSnapshot, type Env } from './api/catalog.ts';
 
@@ -28,6 +29,40 @@ function toIsoDate(raw?: string): string {
     }
   }
   return new Date().toISOString().slice(0, 10);
+}
+
+export function isProductInDisabledCategory(
+  prod: ProductItem,
+  categories?: CategoryItem[]
+): boolean {
+  if (!Array.isArray(categories) || categories.length === 0) return false;
+  const dept = prod.department === 'kids' ? 'kids' : 'women';
+  const prodCatNorm =
+    dept === 'kids'
+      ? normalizeKidsCategoryName(prod.category || '').toLowerCase()
+      : (prod.category || '').trim().toLowerCase();
+
+  for (const cat of categories) {
+    if (!cat || !cat.name) continue;
+    const catDept = cat.department === 'kids' ? 'kids' : 'women';
+    if (catDept !== dept) continue;
+    const catNameNorm =
+      catDept === 'kids'
+        ? normalizeKidsCategoryName(cat.name).toLowerCase()
+        : cat.name.trim().toLowerCase();
+    if (catNameNorm === prodCatNorm && cat.active === false) {
+      return true;
+    }
+    if (
+      dept === 'women' &&
+      prod.isFullSet &&
+      catNameNorm === 'full set' &&
+      cat.active === false
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function buildSitemapXml(
@@ -73,7 +108,6 @@ export function buildSitemapXml(
   pushEntry('/refund-policy', '0.7', 'monthly');
   pushEntry('/exchange-policy', '0.7', 'monthly');
   pushEntry('/shipping-policy', '0.7', 'monthly');
-  pushEntry('/faq', '0.7', 'monthly');
 
   // 2. Active Women & Kids Category Pages
   const activeCategories = Array.isArray(categories) && categories.length > 0
@@ -94,6 +128,7 @@ export function buildSitemapXml(
 
   for (const prod of activeProducts) {
     if (!prod || !prod.id || !prod.name || prod.hiddenFromStore) continue;
+    if (isProductInDisabledCategory(prod, activeCategories)) continue;
     const prodPath = buildProductUrl(prod);
     pushEntry(
       prodPath,
@@ -121,6 +156,11 @@ ${urlNodes}
 `;
 }
 
+const SITEMAP_HEADERS = {
+  'Content-Type': 'application/xml; charset=utf-8',
+  'Cache-Control': 'public, max-age=300',
+};
+
 export const onRequestGet = async (context: {
   env: Env;
 }): Promise<Response> => {
@@ -138,19 +178,23 @@ export const onRequestGet = async (context: {
     const xml = buildSitemapXml(categories, products);
     return new Response(xml, {
       status: 200,
-      headers: {
-        'Content-Type': 'application/xml; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
-      },
+      headers: SITEMAP_HEADERS,
     });
   } catch {
     const xml = buildSitemapXml(INITIAL_CATEGORIES, INITIAL_PRODUCTS);
     return new Response(xml, {
       status: 200,
-      headers: {
-        'Content-Type': 'application/xml; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
-      },
+      headers: SITEMAP_HEADERS,
     });
   }
+};
+
+export const onRequestHead = async (context: {
+  env: Env;
+}): Promise<Response> => {
+  await onRequestGet(context);
+  return new Response(null, {
+    status: 200,
+    headers: SITEMAP_HEADERS,
+  });
 };

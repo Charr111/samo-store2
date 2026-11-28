@@ -1,11 +1,19 @@
-import type { ProductItem, SiteBannersConfig } from '../src/types/samo.ts';
-import { INITIAL_PRODUCTS } from '../src/data/seedCatalog.ts';
+import type {
+  CategoryItem,
+  ProductItem,
+  SiteBannersConfig,
+} from '../src/types/samo.ts';
+import {
+  INITIAL_CATEGORIES,
+  INITIAL_PRODUCTS,
+} from '../src/data/seedCatalog.ts';
 import {
   buildProductUrl,
   getEffectiveProductPrice,
   sumSizeQuantities,
 } from '../src/utils/catalogLogic.ts';
 import { readCatalogSnapshot, type Env } from './api/catalog.ts';
+import { isProductInDisabledCategory } from './sitemap.xml.ts';
 
 const SITE_ORIGIN = 'https://samoweave.com';
 
@@ -39,12 +47,17 @@ export interface MerchantFeedShippingSettings {
 
 export function buildGoogleMerchantFeedXml(
   products: ProductItem[],
-  shippingSettings?: MerchantFeedShippingSettings | null
+  shippingSettings?: MerchantFeedShippingSettings | null,
+  categories?: CategoryItem[]
 ): string {
   const activeProducts =
     Array.isArray(products) && products.length > 0
       ? products
       : INITIAL_PRODUCTS;
+  const activeCategories =
+    Array.isArray(categories) && categories.length > 0
+      ? categories
+      : INITIAL_CATEGORIES;
 
   const isShippingFeeEnabled =
     typeof shippingSettings?.shippingFeeEnabled === 'boolean'
@@ -61,7 +74,7 @@ export function buildGoogleMerchantFeedXml(
     Number.isFinite(shippingSettings.freeShippingThreshold) &&
     shippingSettings.freeShippingThreshold >= 0
       ? Math.round(shippingSettings.freeShippingThreshold * 100) / 100
-      : 80;
+      : 100;
 
   const computeShippingFeeForPrice = (effectivePrice: number): string => {
     if (!isShippingFeeEnabled || standardDeliveryFee <= 0) {
@@ -95,6 +108,7 @@ export function buildGoogleMerchantFeedXml(
 
   for (const prod of activeProducts) {
     if (!prod || !prod.id || !prod.name || prod.hiddenFromStore) continue;
+    if (isProductInDisabledCategory(prod, activeCategories)) continue;
 
     const prodPath = buildProductUrl(prod);
     const prodLink = `${SITE_ORIGIN}${prodPath}`;
@@ -298,11 +312,20 @@ ${itemBlocks.join('\n')}
 `;
 }
 
+const MERCHANT_FEED_HEADERS = {
+  'Content-Type': 'application/xml; charset=utf-8',
+  'Cache-Control': 'public, max-age=300',
+};
+
 export const onRequestGet = async (context: {
   env: Env;
 }): Promise<Response> => {
   try {
     const snapshot = await readCatalogSnapshot(context.env);
+    const categories =
+      Array.isArray(snapshot.categories) && snapshot.categories.length > 0
+        ? (snapshot.categories as CategoryItem[])
+        : INITIAL_CATEGORIES;
     const products =
       Array.isArray(snapshot.products) && snapshot.products.length > 0
         ? (snapshot.products as ProductItem[])
@@ -312,27 +335,39 @@ export const onRequestGet = async (context: {
         ? (snapshot.siteBanners as Partial<SiteBannersConfig>)
         : undefined;
 
-    const xml = buildGoogleMerchantFeedXml(products, {
-      shippingFeeEnabled: siteBanners?.shippingFeeEnabled,
-      standardDeliveryFee: siteBanners?.standardDeliveryFee,
-      freeShippingThreshold: siteBanners?.freeShippingThreshold,
-    });
+    const xml = buildGoogleMerchantFeedXml(
+      products,
+      {
+        shippingFeeEnabled: siteBanners?.shippingFeeEnabled,
+        standardDeliveryFee: siteBanners?.standardDeliveryFee,
+        freeShippingThreshold: siteBanners?.freeShippingThreshold,
+      },
+      categories
+    );
 
     return new Response(xml, {
       status: 200,
-      headers: {
-        'Content-Type': 'application/xml; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
-      },
+      headers: MERCHANT_FEED_HEADERS,
     });
   } catch {
-    const xml = buildGoogleMerchantFeedXml(INITIAL_PRODUCTS);
+    const xml = buildGoogleMerchantFeedXml(
+      INITIAL_PRODUCTS,
+      undefined,
+      INITIAL_CATEGORIES
+    );
     return new Response(xml, {
       status: 200,
-      headers: {
-        'Content-Type': 'application/xml; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
-      },
+      headers: MERCHANT_FEED_HEADERS,
     });
   }
+};
+
+export const onRequestHead = async (context: {
+  env: Env;
+}): Promise<Response> => {
+  await onRequestGet(context);
+  return new Response(null, {
+    status: 200,
+    headers: MERCHANT_FEED_HEADERS,
+  });
 };

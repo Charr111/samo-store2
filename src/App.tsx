@@ -933,6 +933,32 @@ export default function App() {
     seoConfig,
   ]);
 
+  // SPA Route / Category Analytics Tracker (skips initial mount to avoid double-counting index.html)
+  const hasMountedSpaAnalyticsRef = useRef(false);
+  useEffect(() => {
+    if (!hasMountedSpaAnalyticsRef.current) {
+      hasMountedSpaAnalyticsRef.current = true;
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    try {
+      const win = window as unknown as {
+        gtag?: (...args: unknown[]) => void;
+        fbq?: (...args: unknown[]) => void;
+      };
+      if (typeof win.gtag === 'function') {
+        win.gtag('event', 'page_view', {
+          page_path: window.location.pathname,
+          page_location: window.location.href,
+          page_title: document.title,
+        });
+      }
+      if (typeof win.fbq === 'function') {
+        win.fbq('track', 'PageView');
+      }
+    } catch {}
+  }, [currentRoute, selectedCategory]);
+
   const markUserPermanentlySubscribedToNewsletter = () => {
     popupShownInCurrentVisitRef.current = true;
     try {

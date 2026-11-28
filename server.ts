@@ -580,6 +580,10 @@ async function startServer() {
   app.get('/merchant-feed.xml', async (_req, res) => {
     try {
       const state = await readCatalogState();
+      const categories =
+        Array.isArray(state.categories) && state.categories.length > 0
+          ? (state.categories as CategoryItem[])
+          : INITIAL_CATEGORIES;
       const products =
         Array.isArray(state.products) && state.products.length > 0
           ? (state.products as ProductItem[])
@@ -588,34 +592,43 @@ async function startServer() {
         state.siteBanners && typeof state.siteBanners === 'object'
           ? (state.siteBanners as Record<string, unknown>)
           : {};
-      const xml = buildGoogleMerchantFeedXml(products, {
-        shippingFeeEnabled:
-          typeof banners.shippingFeeEnabled === 'boolean'
-            ? banners.shippingFeeEnabled
-            : true,
-        standardDeliveryFee:
-          typeof banners.standardDeliveryFee === 'number' &&
-          Number.isFinite(banners.standardDeliveryFee) &&
-          banners.standardDeliveryFee >= 0
-            ? banners.standardDeliveryFee
-            : 6,
-        freeShippingThreshold:
-          typeof banners.freeShippingThreshold === 'number' &&
-          Number.isFinite(banners.freeShippingThreshold) &&
-          banners.freeShippingThreshold >= 0
-            ? banners.freeShippingThreshold
-            : 80,
-      });
+      const xml = buildGoogleMerchantFeedXml(
+        products,
+        {
+          shippingFeeEnabled:
+            typeof banners.shippingFeeEnabled === 'boolean'
+              ? banners.shippingFeeEnabled
+              : true,
+          standardDeliveryFee:
+            typeof banners.standardDeliveryFee === 'number' &&
+            Number.isFinite(banners.standardDeliveryFee) &&
+            banners.standardDeliveryFee >= 0
+              ? banners.standardDeliveryFee
+              : 6,
+          freeShippingThreshold:
+            typeof banners.freeShippingThreshold === 'number' &&
+            Number.isFinite(banners.freeShippingThreshold) &&
+            banners.freeShippingThreshold >= 0
+              ? banners.freeShippingThreshold
+              : 100,
+        },
+        categories
+      );
       res
         .status(200)
         .set('Content-Type', 'application/xml; charset=utf-8')
         .set('Cache-Control', 'public, max-age=300')
         .send(xml);
     } catch {
-      const xml = buildGoogleMerchantFeedXml(INITIAL_PRODUCTS);
+      const xml = buildGoogleMerchantFeedXml(
+        INITIAL_PRODUCTS,
+        undefined,
+        INITIAL_CATEGORIES
+      );
       res
         .status(200)
         .set('Content-Type', 'application/xml; charset=utf-8')
+        .set('Cache-Control', 'public, max-age=300')
         .send(xml);
     }
   });

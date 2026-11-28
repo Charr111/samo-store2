@@ -337,7 +337,7 @@ export function buildDynamicPageSeo(params: {
     seoConfig,
   } = params;
 
-  const baseImage = `${SAMO_CANONICAL_DOMAIN}/assets/aistudio/women_jacket_black_leather_biker_ebca0f57.png`;
+  const baseImage = 'https://images.samoweave.com/logo/samo-favicon-S.png';
 
   // 1. If a Product Pop-Up Modal is open, prioritize Product-level SEO & Schema.org Product JSON-LD
   if (activeProduct) {
@@ -507,6 +507,17 @@ export function buildDynamicPageSeo(params: {
       ? 'Women, New Arrivals — Official Website | SAMO'
       : 'New Arrivals — Official Website | SAMO';
 
+  const newArrivalsPath =
+    route === '/new-arrivals' &&
+    selectedCategory &&
+    selectedCategory.toLowerCase() === 'kids'
+      ? '/new-arrivals/kids'
+      : route === '/new-arrivals' &&
+        selectedCategory &&
+        selectedCategory.toLowerCase() === 'women'
+      ? '/new-arrivals/women'
+      : '/new-arrivals';
+
   const routeMetaMap: Record<
     RoutePath,
     { title: string; description: string; path: string }
@@ -535,7 +546,7 @@ export function buildDynamicPageSeo(params: {
       title: newArrivalsSubdept,
       description:
         'Discover the latest SAMO arrivals for Women and Kids in vegetable-tanned leather, cognac calf suede, shearling fur, and heavy silk.',
-      path: '/new-arrivals',
+      path: newArrivalsPath,
     },
     '/gifts': {
       title: 'Gifts — Official Website | SAMO',

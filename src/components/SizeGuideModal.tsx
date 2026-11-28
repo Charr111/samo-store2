@@ -103,7 +103,7 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({
                   onClick={() => setActiveTab(guideId)}
                   className={`flex-1 py-3 px-3 text-center text-[10px] sm:text-xs font-bold uppercase tracking-[0.14em] transition-colors rounded-none cursor-pointer border-r last:border-r-0 border-[#E5E5E5] ${
                     isSelected
-                      ? 'bg-[#4A080C] text-white'
+                      ? 'bg-zinc-950 text-white'
                       : 'bg-[#F8F7F5] text-zinc-600 hover:text-zinc-950 hover:bg-[#F0EEEB]'
                   }`}
                 >
@@ -180,7 +180,7 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({
               style={{ borderRadius: '0px' }}
             >
               <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-[#1A1A1A] flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 bg-[#4A080C] shrink-0" />
+                <span className="w-1.5 h-1.5 bg-zinc-950 shrink-0" />
                 <span>{config.fitNoteTitle || 'SAMO FIT NOTE'}</span>
               </div>
               <p className="text-xs text-zinc-700 leading-relaxed">

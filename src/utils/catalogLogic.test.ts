@@ -3000,6 +3000,123 @@ test('executePromoValidation, executeCreateOrder, and executeCreatePreorder vali
   assert.equal((mutableState.preorders as unknown[]).length, 1);
 });
 
+import type { CategoryItem } from '../types/samo';
+import { buildSitemapXml } from '../../functions/sitemap.xml';
+import { buildGoogleMerchantFeedXml } from '../../functions/merchant-feed.xml';
 
+test('buildSitemapXml, buildGoogleMerchantFeedXml, calculateOrderTotals, and buildDynamicPageSeo enforce Prompt 4 feeds, $100 threshold, and canonical SEO rules', () => {
+  const testCategories: CategoryItem[] = [
+    {
+      id: 'cat-jackets',
+      name: 'Jackets',
+      slug: 'jackets',
+      department: 'women',
+      description: 'Jackets',
+      active: true,
+    },
+    {
+      id: 'cat-fur-disabled',
+      name: 'Fur',
+      slug: 'fur',
+      department: 'women',
+      description: 'Fur',
+      active: false,
+    },
+  ];
 
+  const testProducts: ProductItem[] = [
+    {
+      id: 'active-jkt-85',
+      name: 'ACTIVE LEATHER JACKET',
+      department: 'women',
+      category: 'Jackets',
+      style: 'Fine Leather',
+      price: 85,
+      quantity: 3,
+      sizeQuantities: { S: 3 },
+      isNewArrival: true,
+      imageUrl: 'https://images.samoweave.com/products/jkt.webp',
+      galleryUrls: [],
+      sizeType: 'letter',
+      sizes: ['S'],
+      materials: ['Cow Leather'],
+      description: 'Active jacket',
+      inStock: true,
+      featured: true,
+    },
+    {
+      id: 'disabled-fur-200',
+      name: 'DISABLED FUR COAT',
+      department: 'women',
+      category: 'Fur',
+      style: 'Fur',
+      price: 200,
+      quantity: 2,
+      sizeQuantities: { M: 2 },
+      isNewArrival: true,
+      imageUrl: 'https://images.samoweave.com/products/fur.webp',
+      galleryUrls: [],
+      sizeType: 'letter',
+      sizes: ['M'],
+      materials: ['Fox Fur'],
+      description: 'Disabled category fur coat',
+      inStock: true,
+      featured: false,
+    },
+  ];
 
+  const sitemapXml = buildSitemapXml(testCategories, testProducts);
+  assert.equal(sitemapXml.includes('/faq</loc>'), false);
+  assert.equal(sitemapXml.includes('active-leather-jacket'), true);
+  assert.equal(sitemapXml.includes('disabled-fur-coat'), false);
+
+  const merchantXml = buildGoogleMerchantFeedXml(
+    testProducts,
+    undefined,
+    testCategories
+  );
+  assert.equal(merchantXml.includes('ACTIVE LEATHER JACKET'), true);
+  assert.equal(merchantXml.includes('DISABLED FUR COAT'), false);
+  // $85 item is below the $100 default freeShippingThreshold -> 6.00 USD shipping
+  assert.equal(merchantXml.includes('<g:price>6.00 USD</g:price>'), true);
+
+  const orderAt85 = calculateOrderTotals(
+    [{ price: 85, quantity: 1 }],
+    'Standard Delivery'
+  );
+  assert.equal(orderAt85.deliveryFee, 6);
+
+  const orderAt100 = calculateOrderTotals(
+    [{ price: 100, quantity: 1 }],
+    'Standard Delivery'
+  );
+  assert.equal(orderAt100.deliveryFee, 0);
+
+  const newArrivalsWomenSeo = buildDynamicPageSeo({
+    route: '/new-arrivals',
+    selectedCategory: 'women',
+    activeProduct: null,
+    categories: testCategories,
+    products: testProducts,
+  });
+  assert.equal(
+    newArrivalsWomenSeo.canonicalUrl,
+    'https://samoweave.com/new-arrivals/women'
+  );
+  assert.equal(
+    newArrivalsWomenSeo.ogImage,
+    'https://images.samoweave.com/logo/samo-favicon-S.png'
+  );
+
+  const newArrivalsKidsSeo = buildDynamicPageSeo({
+    route: '/new-arrivals',
+    selectedCategory: 'kids',
+    activeProduct: null,
+    categories: testCategories,
+    products: testProducts,
+  });
+  assert.equal(
+    newArrivalsKidsSeo.canonicalUrl,
+    'https://samoweave.com/new-arrivals/kids'
+  );
+});
