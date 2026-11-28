@@ -4,7 +4,6 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
 import {
   S3Client,
   PutObjectCommand,
@@ -475,17 +474,6 @@ async function sendOrderConfirmationEmailExpress(body: Record<string, any>): Pro
       bcc: emailPayload.bcc || [],
     },
   };
-}
-
-function getAiClient(): GoogleGenAI {
-  return new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
 }
 
 async function startServer() {
@@ -1360,75 +1348,7 @@ async function startServer() {
     }
   });
 
-  // 1. Admin Product Editorial Copy & Material Generator (gemini-3.8-flash)
-  app.post(['/api/ai/product-copy', '/api/ai/admin-copy'], async (req, res) => {
-    res.set(getCorsHeaders(req.headers.origin as string));
-    try {
-      const authCheck = await verifyExpressAdminRequest(req);
-      if (!authCheck.authorized) {
-        res.status(authCheck.status).json({
-          error: authCheck.error || 'Unauthorized admin access.',
-        });
-        return;
-      }
-
-      const { name, department, category, style, materials } = req.body || {};
-      if (!name) {
-        res.status(400).json({ error: 'Product name is required.' });
-        return;
-      }
-
-      const ai = getAiClient();
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: `Generate luxury architectural fashion product metadata for SAMO:
-Product Name: ${name}
-Department: ${department || 'women'}
-Category: ${category || 'Jacket'}
-Style: ${style || 'Fine Leather'}
-Selected Materials: ${Array.isArray(materials) ? materials.join(', ') : 'Cow Leather'}`,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              description: {
-                type: Type.STRING,
-                description:
-                  '2-3 sentence brutalist-luxury editorial product description focusing on silhouette and construction.',
-              },
-              suggestedMaterials: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description:
-                  'Up to 3 recommended materials from Cow Leather, Suede, Cotton, Wool, Cashmere, Silk, Linen, Denim, Satin, Lace.',
-              },
-              recommendedSizeType: {
-                type: Type.STRING,
-                description: 'Recommended sizeType: letter, numeric, or cm.',
-              },
-            },
-            required: [
-              'description',
-              'suggestedMaterials',
-              'recommendedSizeType',
-            ],
-          },
-        },
-      });
-
-      const rawText = response.text?.trim() || '{}';
-      res.json(JSON.parse(rawText));
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'Failed to generate product copy';
-      res.status(500).json({ error: message });
-    }
-  });
-
-  // 2. Transactional Order Confirmation Email via Resend REST API (Authenticated Admin Only)
+  // Transactional Order Confirmation Email via Resend REST API (Authenticated Admin Only)
   app.options('/api/order-confirmation-email', (req, res) => {
     res.set(getCorsHeaders(req.headers.origin as string)).status(204).end();
   });

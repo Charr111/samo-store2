@@ -71,7 +71,6 @@ import {
 import {
   buildDefaultCategoryBannerForCategory,
   buildDefaultSiteBanners,
-  buildEditorialProductDescription,
   buildSizeQuantitiesMap,
   cleanGarmentCode,
   CM_SIZES,
@@ -722,7 +721,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [itemName, setItemName] = useState('');
   const [itemGarmentCode, setItemGarmentCode] = useState('');
   const [itemDept, setItemDept] = useState<Department>('women');
-  const [itemCategory, setItemCategory] = useState('Jacket');
+  const [itemCategory, setItemCategory] = useState<string>(
+    () =>
+      getCategoriesByDepartment(categories, 'women').find(
+        (c) => c.active !== false
+      )?.name || 'Jackets'
+  );
   const [itemStyle, setItemStyle] = useState<StyleType>('Fine Leather');
   const [itemPrice, setItemPrice] = useState('1290');
   const [itemDiscountType, setItemDiscountType] =
@@ -837,9 +841,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newMaterialInput, setNewMaterialInput] = useState('');
   const [itemDescription, setItemDescription] = useState('');
   const [itemFeedback, setItemFeedback] = useState('');
-  const [aiGeneratingCopy, setAiGeneratingCopy] = useState(false);
-  const [draftVariationIndex, setDraftVariationIndex] = useState(0);
-  const [copyDraftedNotice, setCopyDraftedNotice] = useState(false);
 
   // Promo Code Form State
   const [newPromoCode, setNewPromoCode] = useState('');
@@ -1296,64 +1297,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       prev.includes(clean) ? prev : [...prev, clean]
     );
     setNewMaterialInput('');
-  };
-
-  const handleGenerateAiCopy = async () => {
-    setAiGeneratingCopy(true);
-    setCopyDraftedNotice(false);
-    const nextVariation = draftVariationIndex + 1;
-    setDraftVariationIndex(nextVariation);
-
-    const activeColors = itemHasColors
-      ? draftColors.map((v) => v.colorName).filter(Boolean)
-      : [];
-    const activeMats = itemHasMaterials ? selectedMaterials : [];
-
-    const fallbackDraft = buildEditorialProductDescription(
-      {
-        name: itemName,
-        department: itemDept,
-        category: itemCategory,
-        style: itemStyle,
-        materials: activeMats,
-        colors: activeColors,
-      },
-      nextVariation - 1
-    );
-
-    try {
-      if (itemName.trim()) {
-        const authHeaders = await getAdminAuthHeaders({
-          'Content-Type': 'application/json',
-        });
-        const res = await fetch('/api/ai/product-copy', {
-          method: 'POST',
-          headers: authHeaders,
-          body: JSON.stringify({
-            name: itemName.trim(),
-            department: itemDept,
-            category: itemCategory,
-            style: itemStyle,
-            materials: activeMats,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && typeof data.description === 'string' && data.description.trim()) {
-            setItemDescription(data.description.trim());
-            setCopyDraftedNotice(true);
-            return;
-          }
-        }
-      }
-      setItemDescription(fallbackDraft);
-      setCopyDraftedNotice(true);
-    } catch {
-      setItemDescription(fallbackDraft);
-      setCopyDraftedNotice(true);
-    } finally {
-      setAiGeneratingCopy(false);
-    }
   };
 
   const handleCreateProductSubmit = async (e: React.FormEvent) => {
@@ -2187,20 +2130,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  // Update a single field of siteBanners
+  const [localSiteBanners, setLocalSiteBanners] =
+    useState<SiteBannersConfig>(siteBanners);
+  useEffect(() => {
+    setLocalSiteBanners(siteBanners);
+  }, [siteBanners]);
+
+  // Update a single field of siteBanners (keeps text edits in local draft until Save; persists discrete actions immediately)
   const updateSiteBannerField = async <K extends keyof SiteBannersConfig>(
     field: K,
     value: SiteBannersConfig[K],
-    feedbackLabel?: string
+    feedbackLabel?: string,
+    persistImmediately?: boolean
   ) => {
     const next: SiteBannersConfig = {
-      ...siteBanners,
+      ...localSiteBanners,
       [field]: value,
     };
-    await onUpdateSiteBanners(next);
-    if (feedbackLabel) {
-      setBannerFeedback(`✓ Updated ${feedbackLabel}`);
-      setTimeout(() => setBannerFeedback(''), 3500);
+    setLocalSiteBanners(next);
+    const shouldPersistNow =
+      persistImmediately ??
+      (typeof value === 'boolean' ||
+        field === 'homeHeroMediaType' ||
+        field === 'heroHeadlineSize');
+    if (shouldPersistNow) {
+      await onUpdateSiteBanners(next);
+      if (feedbackLabel) {
+        setBannerFeedback(`✓ Updated ${feedbackLabel}`);
+        setTimeout(() => setBannerFeedback(''), 3500);
+      }
     }
   };
 
@@ -2213,7 +2171,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     feedbackLabel?: string
   ) => {
     const existing =
-      siteBanners.categoryBanners?.[categoryKey] ||
+      localSiteBanners.categoryBanners?.[categoryKey] ||
       buildDefaultCategoryBannerForCategory(
         department,
         categoryName,
@@ -2238,14 +2196,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
     }
     const next: SiteBannersConfig = {
-      ...siteBanners,
+      ...localSiteBanners,
       categoryBanners: {
-        ...(siteBanners.categoryBanners || {}),
+        ...(localSiteBanners.categoryBanners || {}),
         [categoryKey]: updatedItem,
       },
     };
-    await onUpdateSiteBanners(next);
+    setLocalSiteBanners(next);
     if (feedbackLabel) {
+      await onUpdateSiteBanners(next);
       setBannerFeedback(`✓ ${feedbackLabel}`);
       setTimeout(() => setBannerFeedback(''), 3500);
     }
@@ -3330,17 +3289,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setConfirmDeleteAllNotifications(false);
   };
 
-  const currentSizeConfig = sizeGuideConfig || DEFAULT_SIZE_GUIDE_CONFIG;
+  const [localSizeConfig, setLocalSizeConfig] = useState<SizeGuideConfig>(
+    () => sizeGuideConfig || DEFAULT_SIZE_GUIDE_CONFIG
+  );
+  useEffect(() => {
+    setLocalSizeConfig(sizeGuideConfig || DEFAULT_SIZE_GUIDE_CONFIG);
+  }, [sizeGuideConfig]);
+
+  const currentSizeConfig = localSizeConfig;
 
   const handleUpdateCurrentSizeConfig = (
     next: SizeGuideConfig,
-    feedbackText = 'Size Guide updated.'
+    feedbackText = 'Size Guide updated.',
+    persistImmediately = true
   ) => {
-    if (onUpdateSizeGuideConfig) {
-      onUpdateSizeGuideConfig(next);
+    setLocalSizeConfig(next);
+    if (persistImmediately) {
+      if (onUpdateSizeGuideConfig) {
+        onUpdateSizeGuideConfig(next);
+      }
+      setSizeGuideFeedback(feedbackText);
+      setTimeout(() => setSizeGuideFeedback(''), 4000);
     }
-    setSizeGuideFeedback(feedbackText);
-    setTimeout(() => setSizeGuideFeedback(''), 4000);
   };
 
   const handleToggleMasterSizeGuide = () => {
@@ -3369,16 +3339,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     title: string
   ) => {
     const table = currentSizeConfig.tables[guideId];
-    handleUpdateCurrentSizeConfig({
-      ...currentSizeConfig,
-      tables: {
-        ...currentSizeConfig.tables,
-        [guideId]: {
-          ...table,
-          title,
+    handleUpdateCurrentSizeConfig(
+      {
+        ...currentSizeConfig,
+        tables: {
+          ...currentSizeConfig.tables,
+          [guideId]: {
+            ...table,
+            title,
+          },
         },
       },
-    });
+      'Size Guide updated.',
+      false
+    );
   };
 
   const handleUpdateTableCell = (
@@ -3393,16 +3367,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ? r.map((c, cI) => (cI === colIdx ? val : c))
         : [...r]
     );
-    handleUpdateCurrentSizeConfig({
-      ...currentSizeConfig,
-      tables: {
-        ...currentSizeConfig.tables,
-        [guideId]: {
-          ...table,
-          rows: newRows,
+    handleUpdateCurrentSizeConfig(
+      {
+        ...currentSizeConfig,
+        tables: {
+          ...currentSizeConfig.tables,
+          [guideId]: {
+            ...table,
+            rows: newRows,
+          },
         },
       },
-    });
+      'Size Guide updated.',
+      false
+    );
   };
 
   const handleUpdateColumnName = (
@@ -3412,16 +3390,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   ) => {
     const table = currentSizeConfig.tables[guideId];
     const newCols = table.columns.map((c, cI) => (cI === colIdx ? val : c));
-    handleUpdateCurrentSizeConfig({
-      ...currentSizeConfig,
-      tables: {
-        ...currentSizeConfig.tables,
-        [guideId]: {
-          ...table,
-          columns: newCols,
+    handleUpdateCurrentSizeConfig(
+      {
+        ...currentSizeConfig,
+        tables: {
+          ...currentSizeConfig.tables,
+          [guideId]: {
+            ...table,
+            columns: newCols,
+          },
         },
       },
-    });
+      'Size Guide updated.',
+      false
+    );
   };
 
   const handleAddTableRow = (guideId: 'tops_guide' | 'trousers_guide') => {
@@ -5482,6 +5464,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   cat.sizeGuides ||
                                     inferDefaultSizeGuidesForCategory(cat.name)
                                 );
+                                setEditCatOrderInput(
+                                  typeof cat.sortOrder === 'number'
+                                    ? String(cat.sortOrder)
+                                    : ''
+                                );
                               }}
                               aria-label={`Edit category name ${cat.name}`}
                               title={`Rename "${cat.name}" category`}
@@ -5850,7 +5837,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={async () => {
-                      await onUpdateSiteBanners(siteBanners);
+                      await onUpdateSiteBanners(localSiteBanners);
                       setBannerFeedback(
                         '✓ All Banners & Videos Published to Cloud Database & Live Website'
                       );
@@ -5903,7 +5890,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         )
                       }
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
-                        siteBanners.homeHeroMediaType === 'video'
+                        localSiteBanners.homeHeroMediaType === 'video'
                           ? 'bg-white text-zinc-950'
                           : 'text-zinc-400 hover:text-white'
                       }`}
@@ -5920,7 +5907,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         )
                       }
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors ${
-                        siteBanners.homeHeroMediaType === 'image'
+                        localSiteBanners.homeHeroMediaType === 'image'
                           ? 'bg-white text-zinc-950'
                           : 'text-zinc-400 hover:text-white'
                       }`}
@@ -5933,10 +5920,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                   {/* Live Preview */}
                   <div className="lg:col-span-5 aspect-video rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 relative">
-                    {siteBanners.homeHeroMediaType === 'video' ? (
+                    {localSiteBanners.homeHeroMediaType === 'video' ? (
                       <video
-                        key={siteBanners.homeHeroVideoUrl}
-                        src={siteBanners.homeHeroVideoUrl}
+                        key={localSiteBanners.homeHeroVideoUrl}
+                        src={localSiteBanners.homeHeroVideoUrl}
                         muted
                         loop
                         autoPlay
@@ -5952,7 +5939,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       />
                     ) : (
                       <ProductImage
-                        src={siteBanners.homeHeroImageUrl}
+                        src={localSiteBanners.homeHeroImageUrl}
                         alt="Homepage Top Hero Banner"
                         category="Jacket"
                         styleType="Fine Leather"
@@ -5961,7 +5948,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     )}
                     <div className="absolute bottom-2 left-2 px-2.5 py-1 bg-black/75 text-white text-[10px] font-mono-tabular uppercase rounded">
                       Active Mode:{' '}
-                      {siteBanners.homeHeroMediaType.toUpperCase()}
+                      {localSiteBanners.homeHeroMediaType.toUpperCase()}
                     </div>
                   </div>
 
@@ -5973,17 +5960,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           Hero Video URL (.mp4 or .webm — Primary / Mobile &amp; Default) — Active when &ldquo;Use
                           Video&rdquo; is selected
                         </label>
-                        {siteBanners.homeHeroVideoUrl !==
+                        {localSiteBanners.homeHeroVideoUrl !==
                           'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4' && (
                           <button
                             type="button"
                             onClick={() => {
-                              onUpdateSiteBanners({
-                                ...siteBanners,
-                                homeHeroMediaType: 'video',
+                              const next = {
+                                ...localSiteBanners,
+                                homeHeroMediaType: 'video' as const,
                                 homeHeroVideoUrl:
                                   'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4',
-                              });
+                              };
+                              setLocalSiteBanners(next);
+                              onUpdateSiteBanners(next);
                               setBannerFeedback(
                                 '✓ Restored Original SAMO Homepage Hero Video'
                               );
@@ -5997,7 +5986,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                         <input
                           type="text"
-                          value={siteBanners.homeHeroVideoUrl}
+                          value={localSiteBanners.homeHeroVideoUrl}
                           onChange={(e) =>
                             updateSiteBannerField(
                               'homeHeroVideoUrl',
@@ -6010,11 +5999,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <R2VideoUploadButton
                           ariaLabel="Upload Homepage Hero Video"
                           onUploaded={(url) => {
-                            onUpdateSiteBanners({
-                              ...siteBanners,
-                              homeHeroMediaType: 'video',
+                            const next = {
+                              ...localSiteBanners,
+                              homeHeroMediaType: 'video' as const,
                               homeHeroVideoUrl: url,
-                            });
+                            };
+                            setLocalSiteBanners(next);
+                            onUpdateSiteBanners(next);
                             setBannerFeedback(
                               '✓ Uploaded & Activated New Homepage Hero Video'
                             );
@@ -6029,8 +6020,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             Optional Desktop Hero Video Override (Displays on Desktop &ge; 1024px; falls back to Mobile video if empty)
                           </label>
                           {Boolean(
-                            siteBanners.homeHeroDesktopVideoUrl &&
-                              siteBanners.homeHeroDesktopVideoUrl.trim()
+                            localSiteBanners.homeHeroDesktopVideoUrl &&
+                              localSiteBanners.homeHeroDesktopVideoUrl.trim()
                           ) && (
                             <button
                               type="button"
@@ -6038,7 +6029,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 updateSiteBannerField(
                                   'homeHeroDesktopVideoUrl',
                                   '',
-                                  'Hero Desktop Video Reset to Same as Mobile'
+                                  'Hero Desktop Video Reset to Same as Mobile',
+                                  true
                                 )
                               }
                               className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
@@ -6050,7 +6042,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                           <input
                             type="text"
-                            value={siteBanners.homeHeroDesktopVideoUrl || ''}
+                            value={localSiteBanners.homeHeroDesktopVideoUrl || ''}
                             onChange={(e) =>
                               updateSiteBannerField(
                                 'homeHeroDesktopVideoUrl',
@@ -6065,11 +6057,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ariaLabel="Upload Homepage Desktop Hero Video"
                             label="Upload Desktop Version (Optional)"
                             onUploaded={(url) => {
-                              onUpdateSiteBanners({
-                                ...siteBanners,
-                                homeHeroMediaType: 'video',
+                              const next = {
+                                ...localSiteBanners,
+                                homeHeroMediaType: 'video' as const,
                                 homeHeroDesktopVideoUrl: url,
-                              });
+                              };
+                              setLocalSiteBanners(next);
+                              onUpdateSiteBanners(next);
                               setBannerFeedback(
                                 '✓ Uploaded & Activated Desktop Homepage Hero Video'
                               );
@@ -6087,7 +6081,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                         <input
                           type="text"
-                          value={siteBanners.homeHeroImageUrl}
+                          value={localSiteBanners.homeHeroImageUrl}
                           onChange={(e) =>
                             updateSiteBannerField(
                               'homeHeroImageUrl',
@@ -6100,13 +6094,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <R2ImageUploadButton
                           ariaLabel="Upload Homepage Hero Image Banner"
                           label="Upload & Shrink Banner"
-                          previousUrlToCleanup={siteBanners.homeHeroImageUrl}
+                          previousUrlToCleanup={localSiteBanners.homeHeroImageUrl}
                           onUploaded={(url) => {
-                            onUpdateSiteBanners({
-                              ...siteBanners,
-                              homeHeroMediaType: 'image',
+                            const next = {
+                              ...localSiteBanners,
+                              homeHeroMediaType: 'image' as const,
                               homeHeroImageUrl: url,
-                            });
+                            };
+                            setLocalSiteBanners(next);
+                            onUpdateSiteBanners(next);
                             setBannerFeedback(
                               '✓ Uploaded & Activated Homepage Hero Image Banner'
                             );
@@ -6121,8 +6117,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             Optional Desktop Hero Photo Override (2560&times;1600 Wide Desktop Crop — falls back to Mobile photo if empty)
                           </label>
                           {Boolean(
-                            siteBanners.homeHeroDesktopImageUrl &&
-                              siteBanners.homeHeroDesktopImageUrl.trim()
+                            localSiteBanners.homeHeroDesktopImageUrl &&
+                              localSiteBanners.homeHeroDesktopImageUrl.trim()
                           ) && (
                             <button
                               type="button"
@@ -6130,7 +6126,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 updateSiteBannerField(
                                   'homeHeroDesktopImageUrl',
                                   '',
-                                  'Hero Desktop Photo Reset to Same as Mobile'
+                                  'Hero Desktop Photo Reset to Same as Mobile',
+                                  true
                                 )
                               }
                               className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
@@ -6142,7 +6139,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                           <input
                             type="text"
-                            value={siteBanners.homeHeroDesktopImageUrl || ''}
+                            value={localSiteBanners.homeHeroDesktopImageUrl || ''}
                             onChange={(e) =>
                               updateSiteBannerField(
                                 'homeHeroDesktopImageUrl',
@@ -6157,13 +6154,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ariaLabel="Upload Homepage Desktop Hero Image Banner"
                             label="Upload Desktop Version (Optional)"
                             compressionOptions={DESKTOP_BANNER_COMPRESSION_OPTIONS}
-                            previousUrlToCleanup={siteBanners.homeHeroDesktopImageUrl}
+                            previousUrlToCleanup={localSiteBanners.homeHeroDesktopImageUrl}
                             onUploaded={(url) => {
-                              onUpdateSiteBanners({
-                                ...siteBanners,
-                                homeHeroMediaType: 'image',
+                              const next = {
+                                ...localSiteBanners,
+                                homeHeroMediaType: 'image' as const,
                                 homeHeroDesktopImageUrl: url,
-                              });
+                              };
+                              setLocalSiteBanners(next);
+                              onUpdateSiteBanners(next);
                               setBannerFeedback(
                                 '✓ Uploaded & Activated Desktop Homepage Hero Photo Banner'
                               );
@@ -6182,18 +6181,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </label>
                           <div className="flex items-center gap-2">
                             {(
-                              typeof siteBanners.heroHeadlineText === 'string'
-                                ? siteBanners.heroHeadlineText
-                                : siteBanners.homeHeroTitle || ''
+                              typeof localSiteBanners.heroHeadlineText === 'string'
+                                ? localSiteBanners.heroHeadlineText
+                                : localSiteBanners.homeHeroTitle || ''
                             ).trim().length > 0 && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  onUpdateSiteBanners({
-                                    ...siteBanners,
+                                  const next = {
+                                    ...localSiteBanners,
                                     homeHeroTitle: '',
                                     heroHeadlineText: '',
-                                  });
+                                  };
+                                  setLocalSiteBanners(next);
+                                  onUpdateSiteBanners(next);
                                   setBannerFeedback(
                                     '✓ Cleared & Hidden Hero Headline Text'
                                   );
@@ -6204,18 +6205,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </button>
                             )}
                             {(
-                              typeof siteBanners.heroHeadlineText === 'string'
-                                ? siteBanners.heroHeadlineText
-                                : siteBanners.homeHeroTitle || ''
+                              typeof localSiteBanners.heroHeadlineText === 'string'
+                                ? localSiteBanners.heroHeadlineText
+                                : localSiteBanners.homeHeroTitle || ''
                             ).trim() !== 'WINTER EDITION' && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  onUpdateSiteBanners({
-                                    ...siteBanners,
+                                  const next = {
+                                    ...localSiteBanners,
                                     homeHeroTitle: 'WINTER EDITION',
                                     heroHeadlineText: 'WINTER EDITION',
-                                  });
+                                  };
+                                  setLocalSiteBanners(next);
+                                  onUpdateSiteBanners(next);
                                   setBannerFeedback(
                                     '✓ Set Hero Headline to WINTER EDITION'
                                   );
@@ -6230,20 +6233,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <input
                           type="text"
                           value={
-                            typeof siteBanners.heroHeadlineText === 'string'
-                              ? siteBanners.heroHeadlineText
-                              : siteBanners.homeHeroTitle ?? ''
+                            typeof localSiteBanners.heroHeadlineText === 'string'
+                              ? localSiteBanners.heroHeadlineText
+                              : localSiteBanners.homeHeroTitle ?? ''
                           }
                           onChange={(e) => {
                             const val = e.target.value;
-                            onUpdateSiteBanners({
-                              ...siteBanners,
+                            setLocalSiteBanners((prev) => ({
+                              ...prev,
                               homeHeroTitle: val,
                               heroHeadlineText: val,
-                            });
-                            setBannerFeedback(
-                              '✓ Updated Site Banner Configuration'
-                            );
+                            }));
                           }}
                           placeholder="e.g. WINTER EDITION (leave empty to hide headline)"
                           className="w-full px-3 py-2 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white focus:border-white focus:outline-none"
@@ -6265,17 +6265,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ] as const
                           ).map((szOpt) => {
                             const activeSize =
-                              siteBanners.heroHeadlineSize || 'md';
+                              localSiteBanners.heroHeadlineSize || 'md';
                             const isSelected = activeSize === szOpt.id;
                             return (
                               <button
                                 key={szOpt.id}
                                 type="button"
                                 onClick={() => {
-                                  onUpdateSiteBanners({
-                                    ...siteBanners,
+                                  const next = {
+                                    ...localSiteBanners,
                                     heroHeadlineSize: szOpt.id,
-                                  });
+                                  };
+                                  setLocalSiteBanners(next);
+                                  onUpdateSiteBanners(next);
                                   setBannerFeedback(
                                     `✓ Set Hero Headline Size to ${szOpt.label}`
                                   );
@@ -6313,7 +6315,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                   <div className="lg:col-span-4 aspect-[4/3] rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800">
                     <ProductImage
-                      src={siteBanners.homeMiddleBannerUrl}
+                      src={localSiteBanners.homeMiddleBannerUrl}
                       alt="Homepage Middle Campaign Banner"
                       category="CHILDREN 6+"
                       styleType="Sport Chic"
@@ -6330,7 +6332,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                           <input
                             type="text"
-                            value={siteBanners.homeMiddleBannerUrl}
+                            value={localSiteBanners.homeMiddleBannerUrl}
                             onChange={(e) =>
                               updateSiteBannerField(
                                 'homeMiddleBannerUrl',
@@ -6344,12 +6346,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <R2ImageUploadButton
                             ariaLabel="Upload Homepage Middle Banner Photo"
                             label="Upload & Shrink Photo"
-                            previousUrlToCleanup={siteBanners.homeMiddleBannerUrl}
+                            previousUrlToCleanup={localSiteBanners.homeMiddleBannerUrl}
                             onUploaded={(url) =>
                               updateSiteBannerField(
                                 'homeMiddleBannerUrl',
                                 url,
-                                'Homepage Middle Banner'
+                                'Homepage Middle Banner',
+                                true
                               )
                             }
                           />
@@ -6363,8 +6366,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             Optional Desktop Middle Banner Override (2560&times;1600 Wide Desktop Crop — falls back to Mobile banner if empty)
                           </label>
                           {Boolean(
-                            siteBanners.homeMiddleDesktopBannerUrl &&
-                              siteBanners.homeMiddleDesktopBannerUrl.trim()
+                            localSiteBanners.homeMiddleDesktopBannerUrl &&
+                              localSiteBanners.homeMiddleDesktopBannerUrl.trim()
                           ) && (
                             <button
                               type="button"
@@ -6372,7 +6375,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 updateSiteBannerField(
                                   'homeMiddleDesktopBannerUrl',
                                   '',
-                                  'Middle Desktop Banner Reset to Same as Mobile'
+                                  'Middle Desktop Banner Reset to Same as Mobile',
+                                  true
                                 )
                               }
                               className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
@@ -6384,7 +6388,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                           <input
                             type="text"
-                            value={siteBanners.homeMiddleDesktopBannerUrl || ''}
+                            value={localSiteBanners.homeMiddleDesktopBannerUrl || ''}
                             onChange={(e) =>
                               updateSiteBannerField(
                                 'homeMiddleDesktopBannerUrl',
@@ -6399,12 +6403,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ariaLabel="Upload Homepage Desktop Middle Banner Photo"
                             label="Upload Desktop Version (Optional)"
                             compressionOptions={DESKTOP_BANNER_COMPRESSION_OPTIONS}
-                            previousUrlToCleanup={siteBanners.homeMiddleDesktopBannerUrl}
+                            previousUrlToCleanup={localSiteBanners.homeMiddleDesktopBannerUrl}
                             onUploaded={(url) =>
                               updateSiteBannerField(
                                 'homeMiddleDesktopBannerUrl',
                                 url,
-                                'Homepage Desktop Middle Banner'
+                                'Homepage Desktop Middle Banner',
+                                true
                               )
                             }
                           />
@@ -6419,7 +6424,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </label>
                         <input
                           type="text"
-                          value={siteBanners.homeMiddleTitle}
+                          value={localSiteBanners.homeMiddleTitle}
                           onChange={(e) =>
                             updateSiteBannerField(
                               'homeMiddleTitle',
@@ -6435,7 +6440,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </label>
                         <input
                           type="text"
-                          value={siteBanners.homeMiddleSubtitle}
+                          value={localSiteBanners.homeMiddleSubtitle}
                           onChange={(e) =>
                             updateSiteBannerField(
                               'homeMiddleSubtitle',
@@ -6471,7 +6476,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                     <div className="aspect-[4/5] w-full rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800">
                       <ProductImage
-                        src={siteBanners.homeBottomNewArrivalsUrl}
+                        src={localSiteBanners.homeBottomNewArrivalsUrl}
                         alt="New Arrivals Bottom Banner"
                         category="Fur"
                         styleType="Fur"
@@ -6480,7 +6485,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                     <input
                       type="text"
-                      value={siteBanners.homeBottomNewArrivalsUrl}
+                      value={localSiteBanners.homeBottomNewArrivalsUrl}
                       onChange={(e) =>
                         updateSiteBannerField(
                           'homeBottomNewArrivalsUrl',
@@ -6498,7 +6503,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           updateSiteBannerField(
                             'homeBottomNewArrivalsUrl',
                             url,
-                            'Bottom Left Banner (New Arrivals)'
+                            'Bottom Left Banner (New Arrivals)',
+                            true
                           )
                         }
                       />
@@ -6512,7 +6518,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                     <div className="aspect-[4/5] w-full rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800">
                       <ProductImage
-                        src={siteBanners.homeBottomGiftsUrl}
+                        src={localSiteBanners.homeBottomGiftsUrl}
                         alt="Gifts Bottom Banner"
                         category="Bags"
                         styleType="Accessories"
@@ -6521,7 +6527,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                     <input
                       type="text"
-                      value={siteBanners.homeBottomGiftsUrl}
+                      value={localSiteBanners.homeBottomGiftsUrl}
                       onChange={(e) =>
                         updateSiteBannerField(
                           'homeBottomGiftsUrl',
@@ -6539,7 +6545,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           updateSiteBannerField(
                             'homeBottomGiftsUrl',
                             url,
-                            'Bottom Middle Banner (Gifts)'
+                            'Bottom Middle Banner (Gifts)',
+                            true
                           )
                         }
                       />
@@ -6553,7 +6560,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                     <div className="aspect-[4/5] w-full rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800">
                       <ProductImage
-                        src={siteBanners.homeBottomShowroomUrl}
+                        src={localSiteBanners.homeBottomShowroomUrl}
                         alt="Showroom Bottom Banner"
                         category="Trench Coat"
                         styleType="Suede"
@@ -6562,7 +6569,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                     <input
                       type="text"
-                      value={siteBanners.homeBottomShowroomUrl}
+                      value={localSiteBanners.homeBottomShowroomUrl}
                       onChange={(e) =>
                         updateSiteBannerField(
                           'homeBottomShowroomUrl',
@@ -6580,7 +6587,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           updateSiteBannerField(
                             'homeBottomShowroomUrl',
                             url,
-                            'Bottom Right Banner (Showroom)'
+                            'Bottom Right Banner (Showroom)',
+                            true
                           )
                         }
                       />
@@ -6604,7 +6612,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                   <div className="lg:col-span-4 aspect-[4/5] max-h-72 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800">
                     <ProductImage
-                      src={siteBanners.showroomHeroBannerUrl}
+                      src={localSiteBanners.showroomHeroBannerUrl}
                       alt="Showroom Page Hero Banner"
                       category="Trench Coat"
                       styleType="Suede"
@@ -6620,7 +6628,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                         <input
                           type="text"
-                          value={siteBanners.showroomHeroBannerUrl}
+                          value={localSiteBanners.showroomHeroBannerUrl}
                           onChange={(e) =>
                             updateSiteBannerField(
                               'showroomHeroBannerUrl',
@@ -6638,7 +6646,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             updateSiteBannerField(
                               'showroomHeroBannerUrl',
                               url,
-                              'Showroom Page Banner'
+                              'Showroom Page Banner',
+                              true
                             )
                           }
                         />
@@ -6652,8 +6661,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           Optional Desktop Showroom Banner Override (2560&times;1600 Wide Desktop Crop — falls back to Mobile banner if empty)
                         </label>
                         {Boolean(
-                          siteBanners.showroomHeroDesktopBannerUrl &&
-                            siteBanners.showroomHeroDesktopBannerUrl.trim()
+                          localSiteBanners.showroomHeroDesktopBannerUrl &&
+                            localSiteBanners.showroomHeroDesktopBannerUrl.trim()
                         ) && (
                           <button
                             type="button"
@@ -6661,7 +6670,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               updateSiteBannerField(
                                 'showroomHeroDesktopBannerUrl',
                                 '',
-                                'Showroom Desktop Banner Reset to Same as Mobile'
+                                'Showroom Desktop Banner Reset to Same as Mobile',
+                                true
                               )
                             }
                             className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
@@ -6673,7 +6683,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                         <input
                           type="text"
-                          value={siteBanners.showroomHeroDesktopBannerUrl || ''}
+                          value={localSiteBanners.showroomHeroDesktopBannerUrl || ''}
                           onChange={(e) =>
                             updateSiteBannerField(
                               'showroomHeroDesktopBannerUrl',
@@ -6692,7 +6702,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             updateSiteBannerField(
                               'showroomHeroDesktopBannerUrl',
                               url,
-                              'Showroom Desktop Page Banner'
+                              'Showroom Desktop Page Banner',
+                              true
                             )
                           }
                         />
@@ -6741,14 +6752,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     </div>
 
-                    {siteBanners.orderEmailPromoEnabled &&
-                      (siteBanners.orderEmailPromoCode || 'SAMO10').trim() && (() => {
+                    {localSiteBanners.orderEmailPromoEnabled &&
+                      (localSiteBanners.orderEmailPromoCode || 'SAMO10').trim() && (() => {
                         const previewPromoBg = (
-                          siteBanners.orderEmailPromoBannerUrl || ''
+                          localSiteBanners.orderEmailPromoBannerUrl || ''
                         ).trim();
                         const previewPromoDesc = (
-                          siteBanners.orderEmailPromoDescription !== undefined
-                            ? siteBanners.orderEmailPromoDescription
+                          localSiteBanners.orderEmailPromoDescription !== undefined
+                            ? localSiteBanners.orderEmailPromoDescription
                             : 'Enjoy 10% off your next order'
                         )
                           .trim()
@@ -6783,7 +6794,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   <div className="pt-1">
                                     <span className="inline-block px-4 py-1.5 border border-dashed border-white bg-white font-mono text-xs font-bold tracking-[0.22em] text-zinc-950 uppercase">
                                       {(
-                                        siteBanners.orderEmailPromoCode ||
+                                        localSiteBanners.orderEmailPromoCode ||
                                         'SAMO10'
                                       ).trim()}
                                     </span>
@@ -6803,7 +6814,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <div className="pt-1">
                                   <span className="inline-block px-4 py-1.5 border border-dashed border-zinc-950 bg-white font-mono text-xs font-bold tracking-[0.22em] text-zinc-950 uppercase">
                                     {(
-                                      siteBanners.orderEmailPromoCode ||
+                                      localSiteBanners.orderEmailPromoCode ||
                                       'SAMO10'
                                     ).trim()}
                                   </span>
@@ -6829,22 +6840,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </a>
                     </div>
 
-                    {siteBanners.orderEmailBannerUrl &&
-                    siteBanners.orderEmailBannerUrl.trim() ? (
+                    {localSiteBanners.orderEmailBannerUrl &&
+                    localSiteBanners.orderEmailBannerUrl.trim() ? (
                       <div className="relative bg-zinc-100 border-b border-zinc-200">
                         <img
-                          src={siteBanners.orderEmailBannerUrl}
+                          src={localSiteBanners.orderEmailBannerUrl}
                           alt="Order Email Campaign Banner Preview"
                           className="w-full h-auto block object-cover max-h-56"
                         />
                         <button
                           type="button"
                           onClick={async () => {
-                            const prevUrl = siteBanners.orderEmailBannerUrl;
+                            const prevUrl = localSiteBanners.orderEmailBannerUrl;
                             updateSiteBannerField(
                               'orderEmailBannerUrl',
                               '',
-                              'Removed Order Email Campaign Banner'
+                              'Removed Order Email Campaign Banner',
+                              true
                             );
                             if (prevUrl) {
                               await deleteMediaFromR2(prevUrl);
@@ -6878,7 +6890,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                         <input
                           type="text"
-                          value={siteBanners.orderEmailBannerUrl || ''}
+                          value={localSiteBanners.orderEmailBannerUrl || ''}
                           onChange={(e) =>
                             updateSiteBannerField(
                               'orderEmailBannerUrl',
@@ -6892,14 +6904,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <R2EmailBannerJpgUploadButton
                           ariaLabel="Upload Order Confirmation Email Banner JPG"
                           onUploaded={async (url) => {
-                            const oldUrl = siteBanners.orderEmailBannerUrl;
+                            const oldUrl = localSiteBanners.orderEmailBannerUrl;
                             if (oldUrl && oldUrl !== url) {
                               await deleteMediaFromR2(oldUrl);
                             }
                             updateSiteBannerField(
                               'orderEmailBannerUrl',
                               url,
-                              'Order Email Campaign Banner (.JPG)'
+                              'Order Email Campaign Banner (.JPG)',
+                              true
                             );
                           }}
                         />
@@ -6913,7 +6926,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <input
                         type="text"
                         value={
-                          siteBanners.orderEmailBannerLinkUrl ||
+                          localSiteBanners.orderEmailBannerLinkUrl ||
                           'https://samoweave.com/new-arrivals/women'
                         }
                         onChange={(e) =>
@@ -6936,7 +6949,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <input
                           type="text"
                           value={
-                            siteBanners.orderEmailSenderAddress ||
+                            localSiteBanners.orderEmailSenderAddress ||
                             'orders@samoweave.com'
                           }
                           onChange={(e) =>
@@ -6958,8 +6971,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <input
                           type="text"
                           value={
-                            siteBanners.orderEmailBccAddress !== undefined
-                              ? siteBanners.orderEmailBccAddress
+                            localSiteBanners.orderEmailBccAddress !== undefined
+                              ? localSiteBanners.orderEmailBccAddress
                               : 'orders@samoweave.com'
                           }
                           onChange={(e) =>
@@ -6981,7 +6994,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <input
                           type="text"
                           value={
-                            siteBanners.orderEmailReplyToAddress ||
+                            localSiteBanners.orderEmailReplyToAddress ||
                             'info@samoweave.com'
                           }
                           onChange={(e) =>
@@ -7013,19 +7026,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onClick={() =>
                             updateSiteBannerField(
                               'orderEmailPromoEnabled',
-                              !siteBanners.orderEmailPromoEnabled,
-                              !siteBanners.orderEmailPromoEnabled
+                              !localSiteBanners.orderEmailPromoEnabled,
+                              !localSiteBanners.orderEmailPromoEnabled
                                 ? 'Order Email Promo Gift Section Enabled'
-                                : 'Order Email Promo Gift Section Disabled'
+                                : 'Order Email Promo Gift Section Disabled',
+                              true
                             )
                           }
                           className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
-                            siteBanners.orderEmailPromoEnabled
+                            localSiteBanners.orderEmailPromoEnabled
                               ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                               : 'bg-zinc-800 text-zinc-400 border-zinc-700 hover:text-white'
                           }`}
                         >
-                          {siteBanners.orderEmailPromoEnabled
+                          {localSiteBanners.orderEmailPromoEnabled
                             ? 'Promo Gift Section: ON'
                             : 'Promo Gift Section: OFF'}
                         </button>
@@ -7039,8 +7053,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <input
                             type="text"
                             value={
-                              siteBanners.orderEmailPromoCode !== undefined
-                                ? siteBanners.orderEmailPromoCode
+                              localSiteBanners.orderEmailPromoCode !== undefined
+                                ? localSiteBanners.orderEmailPromoCode
                                 : 'SAMO10'
                             }
                             onChange={(e) =>
@@ -7062,9 +7076,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <input
                             type="text"
                             value={
-                              siteBanners.orderEmailPromoDescription !==
+                              localSiteBanners.orderEmailPromoDescription !==
                               undefined
-                                ? siteBanners.orderEmailPromoDescription
+                                ? localSiteBanners.orderEmailPromoDescription
                                 : 'Enjoy 10% off your next order'
                             }
                             onChange={(e) =>
@@ -7086,17 +7100,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-300">
                             Promo Code Background Banner (Recommended: 1200 × 450 px · 8:3 Wide · Auto-Converted to .JPG in R2)
                           </label>
-                          {siteBanners.orderEmailPromoBannerUrl &&
-                            siteBanners.orderEmailPromoBannerUrl.trim() && (
+                          {localSiteBanners.orderEmailPromoBannerUrl &&
+                            localSiteBanners.orderEmailPromoBannerUrl.trim() && (
                               <button
                                 type="button"
                                 onClick={async () => {
                                   const prevUrl =
-                                    siteBanners.orderEmailPromoBannerUrl;
+                                    localSiteBanners.orderEmailPromoBannerUrl;
                                   updateSiteBannerField(
                                     'orderEmailPromoBannerUrl',
                                     '',
-                                    'Removed Promo Code Background Banner'
+                                    'Removed Promo Code Background Banner',
+                                    true
                                   );
                                   if (prevUrl) {
                                     await deleteMediaFromR2(prevUrl);
@@ -7112,7 +7127,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
                           <input
                             type="text"
-                            value={siteBanners.orderEmailPromoBannerUrl || ''}
+                            value={localSiteBanners.orderEmailPromoBannerUrl || ''}
                             onChange={(e) =>
                               updateSiteBannerField(
                                 'orderEmailPromoBannerUrl',
@@ -7128,14 +7143,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             label="Upload Promo Banner (.JPG)"
                             onUploaded={async (url) => {
                               const oldUrl =
-                                siteBanners.orderEmailPromoBannerUrl;
+                                localSiteBanners.orderEmailPromoBannerUrl;
                               if (oldUrl && oldUrl !== url) {
                                 await deleteMediaFromR2(oldUrl);
                               }
                               updateSiteBannerField(
                                 'orderEmailPromoBannerUrl',
                                 url,
-                                'Order Email Promo Background Banner (.JPG)'
+                                'Order Email Promo Background Banner (.JPG)',
+                                true
                               );
                             }}
                           />
@@ -7263,36 +7279,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   body: JSON.stringify({
                                     order: sampleOrder,
                                     bannerUrl:
-                                      siteBanners.orderEmailBannerUrl || '',
+                                      localSiteBanners.orderEmailBannerUrl || '',
                                     bannerLinkUrl:
-                                      siteBanners.orderEmailBannerLinkUrl ||
+                                      localSiteBanners.orderEmailBannerLinkUrl ||
                                       'https://samoweave.com/new-arrivals/women',
                                     senderAddress:
-                                      siteBanners.orderEmailSenderAddress ||
+                                      localSiteBanners.orderEmailSenderAddress ||
                                       'orders@samoweave.com',
                                     bccAddress:
-                                      siteBanners.orderEmailBccAddress !==
+                                      localSiteBanners.orderEmailBccAddress !==
                                       undefined
-                                        ? siteBanners.orderEmailBccAddress
+                                        ? localSiteBanners.orderEmailBccAddress
                                         : 'orders@samoweave.com',
                                     replyToAddress:
-                                      siteBanners.orderEmailReplyToAddress ||
+                                      localSiteBanners.orderEmailReplyToAddress ||
                                       'info@samoweave.com',
                                     promoGiftEnabled: Boolean(
-                                      siteBanners.orderEmailPromoEnabled
+                                      localSiteBanners.orderEmailPromoEnabled
                                     ),
                                     promoGiftCode:
-                                      siteBanners.orderEmailPromoCode !==
+                                      localSiteBanners.orderEmailPromoCode !==
                                       undefined
-                                        ? siteBanners.orderEmailPromoCode
+                                        ? localSiteBanners.orderEmailPromoCode
                                         : 'SAMO10',
                                     promoGiftDescription:
-                                      siteBanners.orderEmailPromoDescription !==
+                                      localSiteBanners.orderEmailPromoDescription !==
                                       undefined
-                                        ? siteBanners.orderEmailPromoDescription
+                                        ? localSiteBanners.orderEmailPromoDescription
                                         : 'Enjoy 10% off your next order',
                                     promoGiftBannerUrl:
-                                      siteBanners.orderEmailPromoBannerUrl ||
+                                      localSiteBanners.orderEmailPromoBannerUrl ||
                                       '',
                                   }),
                                 }
@@ -7377,23 +7393,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     appears in that category.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const currentDept =
-                      categoryAdminDeptView === 'kids' ? 'kids' : 'women';
-                    setNewCatDept(currentDept);
-                    const nextNum =
-                      getCategoriesByDepartment(categories, currentDept)
-                        .length + 1;
-                    setNewCatOrderInput(String(nextNum));
-                    setIsAddCategoryModalOpen(true);
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-white text-zinc-950 text-xs font-bold uppercase tracking-wider hover:bg-zinc-200 transition-colors flex items-center gap-1.5 cursor-pointer self-start shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add New Category</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5 self-start shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateSiteBanners(localSiteBanners);
+                      setCatFeedback(
+                        '✓ All category banners saved & published.'
+                      );
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    Save &amp; Publish Banners
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const currentDept =
+                        categoryAdminDeptView === 'kids' ? 'kids' : 'women';
+                      setNewCatDept(currentDept);
+                      const nextNum =
+                        getCategoriesByDepartment(categories, currentDept)
+                          .length + 1;
+                      setNewCatOrderInput(String(nextNum));
+                      setIsAddCategoryModalOpen(true);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-white text-zinc-950 text-xs font-bold uppercase tracking-wider hover:bg-zinc-200 transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add New Category</span>
+                  </button>
+                </div>
               </div>
 
               {/* 2 Main Departments Switcher: Women & Kids */}
@@ -7498,7 +7528,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       (cat, idx, deptArr) => {
                         const bKey = getCategoryBannerKey('women', cat.name);
                         const storedBanner =
-                          siteBanners.categoryBanners?.[bKey];
+                          localSiteBanners.categoryBanners?.[bKey];
                         const bannerCfg =
                           storedBanner ||
                           buildDefaultCategoryBannerForCategory(
@@ -8033,7 +8063,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {(() => {
                       const bKey = getCategoryBannerKey('/new-arrivals', 'women');
                       const catDisplayName = 'New Arrivals (Women)';
-                      const storedBanner = siteBanners.categoryBanners?.[bKey];
+                      const storedBanner = localSiteBanners.categoryBanners?.[bKey];
                       const bannerCfg =
                         storedBanner ||
                         buildDefaultCategoryBannerForCategory(
@@ -8343,7 +8373,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {(() => {
                       const bKey = getCategoryBannerKey('/gifts', 'all');
                       const catDisplayName = 'Gifts (Bags & Belts)';
-                      const storedBanner = siteBanners.categoryBanners?.[bKey];
+                      const storedBanner = localSiteBanners.categoryBanners?.[bKey];
                       const bannerCfg =
                         storedBanner ||
                         buildDefaultCategoryBannerForCategory(
@@ -8709,7 +8739,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       (cat, idx, deptArr) => {
                         const bKey = getCategoryBannerKey('kids', cat.name);
                         const storedBanner =
-                          siteBanners.categoryBanners?.[bKey];
+                          localSiteBanners.categoryBanners?.[bKey];
                         const bannerCfg =
                           storedBanner ||
                           buildDefaultCategoryBannerForCategory(
@@ -9243,7 +9273,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {(() => {
                       const bKey = getCategoryBannerKey('/new-arrivals', 'kids');
                       const catDisplayName = 'New Arrival (Kids)';
-                      const storedBanner = siteBanners.categoryBanners?.[bKey];
+                      const storedBanner = localSiteBanners.categoryBanners?.[bKey];
                       const bannerCfg =
                         storedBanner ||
                         buildDefaultCategoryBannerForCategory(
@@ -11333,10 +11363,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           type="text"
                           value={currentSizeConfig.fitNoteTitle ?? ''}
                           onChange={(e) =>
-                            handleUpdateCurrentSizeConfig({
-                              ...currentSizeConfig,
-                              fitNoteTitle: e.target.value,
-                            })
+                            handleUpdateCurrentSizeConfig(
+                              {
+                                ...currentSizeConfig,
+                                fitNoteTitle: e.target.value,
+                              },
+                              'Size Guide updated.',
+                              false
+                            )
                           }
                           placeholder="SAMO FIT NOTE"
                           className="w-full px-3 py-2.5 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white font-semibold"
@@ -11351,10 +11385,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           rows={4}
                           value={currentSizeConfig.fitNoteText ?? ''}
                           onChange={(e) =>
-                            handleUpdateCurrentSizeConfig({
-                              ...currentSizeConfig,
-                              fitNoteText: e.target.value,
-                            })
+                            handleUpdateCurrentSizeConfig(
+                              {
+                                ...currentSizeConfig,
+                                fitNoteText: e.target.value,
+                              },
+                              'Size Guide updated.',
+                              false
+                            )
                           }
                           placeholder="Enter Samo fit advisory text..."
                           className="w-full px-3 py-2.5 text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white leading-relaxed"
@@ -12598,34 +12636,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-700">
                           Product Notes / Description
                         </label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextVar = draftVariationIndex + 1;
-                            setDraftVariationIndex(nextVar);
-                            const drafted = buildEditorialProductDescription(
-                              {
-                                name: prod.name,
-                                department: prod.department,
-                                category: prod.category,
-                                style: prod.style,
-                                materials: prod.materials || [],
-                                colors:
-                                  prod.hasColors && Array.isArray(prod.colorVariants)
-                                    ? prod.colorVariants.map((v) => v.colorName)
-                                    : [],
-                              },
-                              nextVar - 1
-                            );
-                            handleUpdateDraftProductMeta(prod.id, {
-                              description: drafted,
-                            });
-                          }}
-                          className="px-2.5 py-1 rounded-md bg-zinc-950 text-white hover:bg-zinc-800 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer"
-                        >
-                          <Sparkles className="w-3 h-3" />
-                          <span>Auto-Draft Editorial Notes</span>
-                        </button>
                       </div>
                       <textarea
                         rows={2}
@@ -12636,7 +12646,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           })
                         }
                         aria-label="Edit Product Description"
-                        placeholder="Editorial notes and construction details..."
+                        placeholder="Optional silhouette and construction notes..."
                         className="w-full px-2.5 py-1.5 text-xs bg-white border border-zinc-300"
                       />
                     </div>
@@ -16713,34 +16723,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-900">
                       Product Notes / Description
                     </label>
-                    {copyDraftedNotice && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                        ✓ Description Drafted
-                      </span>
-                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleGenerateAiCopy}
-                    disabled={aiGeneratingCopy}
-                    className="px-2.5 py-1 rounded-md bg-zinc-950 text-white hover:bg-zinc-800 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>
-                      {aiGeneratingCopy
-                        ? 'Drafting Description...'
-                        : 'Auto-Draft Editorial Notes'}
-                    </span>
-                  </button>
                 </div>
                 <textarea
                   rows={2}
                   value={itemDescription}
                   onChange={(e) => {
                     setItemDescription(e.target.value);
-                    if (copyDraftedNotice) setCopyDraftedNotice(false);
                   }}
-                  placeholder="Optional silhouette and construction notes (or click Auto-Draft Editorial Notes above to generate automatically)..."
+                  placeholder="Optional silhouette and construction notes..."
                   className="w-full px-3 py-2 text-xs border border-zinc-300"
                 />
               </div>

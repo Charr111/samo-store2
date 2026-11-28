@@ -5,8 +5,8 @@ import { resolveBannerMediaPair } from '../utils/catalogLogic';
 import { ProductImage } from './ProductImage';
 
 interface HeroVideoSectionProps {
-  onNavigate: (route: RoutePath) => void;
-  onSelectCategory: (catName: string) => void;
+  onNavigate: (route: RoutePath, categoryName?: string) => void;
+  onSelectCategory?: (catName: string) => void;
   mediaType?: 'video' | 'image';
   videoUrl?: string;
   desktopVideoUrl?: string;
@@ -240,8 +240,10 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
           onPlay={() => setIsPlaying(true)}
           onError={(e) => {
             console.warn('[SAMO] Hero video playback notice:', e);
-            if (!effectiveVideoUrl || effectiveVideoUrl === '') {
+            if (effectiveVideoUrl !== DEFAULT_HERO_VIDEO && !customVideoFailed) {
               setCustomVideoFailed(true);
+            } else {
+              setVideoFailed(true);
             }
           }}
           className="pointer-events-none h-full w-full object-cover object-center opacity-90"
@@ -296,8 +298,7 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
           <button
             type="button"
             onClick={() => {
-              onNavigate('/women');
-              onSelectCategory('all');
+              onNavigate('/women', 'all');
             }}
             className="pb-1 border-b border-white text-white hover:text-white/80 hover:border-white/80 text-[11px] font-bold tracking-[0.16em] uppercase transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -306,8 +307,7 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
           <button
             type="button"
             onClick={() => {
-              onNavigate('/kids');
-              onSelectCategory('all');
+              onNavigate('/kids', 'all');
             }}
             className="pb-1 border-b border-white text-white hover:text-white/80 hover:border-white/80 text-[11px] font-bold tracking-[0.16em] uppercase transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >

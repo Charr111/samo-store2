@@ -172,7 +172,17 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
 
         {/* Rounded FAQ Containers (5% Lighter Architectural Grey #ECECEC) */}
         <div className="space-y-3.5">
-          {FAQ_ENTRIES.map((item) => {
+          {FAQ_ENTRIES.filter((item) => {
+            if (!item.sizeGuideId) return true;
+            if (!sizeGuideConfig.masterEnabled) return false;
+            if (item.sizeGuideId === 'tops_guide') {
+              return sizeGuideConfig.topsGuideEnabled !== false;
+            }
+            if (item.sizeGuideId === 'trousers_guide') {
+              return sizeGuideConfig.trousersGuideEnabled !== false;
+            }
+            return true;
+          }).map((item) => {
             const isOpen = openId === item.id;
             return (
               <div

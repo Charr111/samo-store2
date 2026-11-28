@@ -298,6 +298,16 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   );
 
   const handleQuickAddUpsell = (prod: ProductItem) => {
+    if (
+      Boolean(prod.isFullSet) ||
+      prod.category.trim().toLowerCase() === 'full set'
+    ) {
+      if (onSelectProduct) {
+        onClose();
+        onSelectProduct(prod);
+      }
+      return;
+    }
     if (prod.hasColors && Array.isArray(prod.colorVariants) && prod.colorVariants.length > 0) {
       const firstVariantWithStock =
         prod.colorVariants.find((v) =>
@@ -409,14 +419,18 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       setFormError('Your shopping bag is empty.');
       return;
     }
+    const isShowroomPickup = deliveryMethod === 'SAMO Showroom Pickup';
     if (
       !customerName.trim() ||
       !customerEmail.trim() ||
       !customerPhone.trim() ||
-      !streetAddress.trim() ||
-      !cityCountry.trim()
+      (!isShowroomPickup && (!streetAddress.trim() || !cityCountry.trim()))
     ) {
-      setFormError('Please complete all customer contact and shipping location fields.');
+      setFormError(
+        isShowroomPickup
+          ? 'Please complete your name, email address, and phone number.'
+          : 'Please complete all customer contact and shipping location fields.'
+      );
       return;
     }
     if (!customerEmail.trim().includes('@') || !customerEmail.trim().includes('.')) {
@@ -438,7 +452,14 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     setSubmitting(true);
     try {
       const orderNum = `SAMO-${Math.floor(1000 + Math.random() * 9000)}`;
-      const fullLocation = `${streetAddress.trim()}, ${cityCountry.trim()}`.slice(0, 340);
+      const fullLocation =
+        [streetAddress.trim(), cityCountry.trim()]
+          .filter(Boolean)
+          .join(', ')
+          .slice(0, 340) ||
+        (deliveryMethod === 'SAMO Showroom Pickup'
+          ? 'SAMO Showroom Pickup'
+          : '');
       const summary = cartItems
         .map((ci) => {
           const unitPrice = getEffectiveProductPrice(ci.product).effectivePrice;
@@ -871,11 +892,11 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-900 mb-1">
-                    Delivery Street Address *
+                    Delivery Street Address {deliveryMethod === 'SAMO Showroom Pickup' ? '(Optional)' : '*'}
                   </label>
                   <input
                     type="text"
-                    required
+                    required={deliveryMethod !== 'SAMO Showroom Pickup'}
                     value={streetAddress}
                     onChange={(e) => setStreetAddress(e.target.value)}
                     placeholder="Street, building, floor"
@@ -884,11 +905,11 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-900 mb-1">
-                    City &amp; Area *
+                    City &amp; Area {deliveryMethod === 'SAMO Showroom Pickup' ? '(Optional)' : '*'}
                   </label>
                   <input
                     type="text"
-                    required
+                    required={deliveryMethod !== 'SAMO Showroom Pickup'}
                     value={cityCountry}
                     onChange={(e) => setCityCountry(e.target.value)}
                     placeholder="Beirut, Lebanon"

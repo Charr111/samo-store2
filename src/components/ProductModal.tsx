@@ -213,10 +213,19 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       (c.name.toLowerCase() === product?.category?.toLowerCase() ||
         c.slug.toLowerCase() === product?.category?.toLowerCase())
   );
-  const activeSizeGuideIds: SizeGuideId[] = product
+  const rawCategorySizeGuideIds: SizeGuideId[] = product
     ? product.isFullSet
       ? ['tops_guide', 'trousers_guide']
       : getCategoryActiveSizeGuides(matchedCategory, product.category)
+    : [];
+  const activeSizeGuideIds: SizeGuideId[] = effectiveSizeGuideConfig.masterEnabled
+    ? rawCategorySizeGuideIds.filter((id) =>
+        id === 'tops_guide'
+          ? effectiveSizeGuideConfig.topsGuideEnabled !== false
+          : id === 'trousers_guide'
+          ? effectiveSizeGuideConfig.trousersGuideEnabled !== false
+          : false
+      )
     : [];
 
   useEffect(() => {
@@ -1156,22 +1165,29 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-600">
                               Select Size
                             </span>
-                            {effectiveSizeGuideConfig.masterEnabled && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const pieceGuide: SizeGuideId =
-                                    idx === 1 ? 'trousers_guide' : 'tops_guide';
-                                  setSizeGuideInitialTab(pieceGuide);
-                                  setIsSizeGuideOpen(true);
-                                }}
-                                className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-600 hover:text-zinc-950 underline underline-offset-2 cursor-pointer"
-                              >
-                                <Ruler className="w-3 h-3 text-zinc-600" />
-                                <span>Size Guide</span>
-                              </button>
-                            )}
+                            {(() => {
+                              const pieceGuide: SizeGuideId =
+                                idx === 1 ? 'trousers_guide' : 'tops_guide';
+                              const pieceGuideEnabled =
+                                effectiveSizeGuideConfig.masterEnabled &&
+                                (pieceGuide === 'trousers_guide'
+                                  ? effectiveSizeGuideConfig.trousersGuideEnabled !== false
+                                  : effectiveSizeGuideConfig.topsGuideEnabled !== false);
+                              return pieceGuideEnabled ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSizeGuideInitialTab(pieceGuide);
+                                    setIsSizeGuideOpen(true);
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-600 hover:text-zinc-950 underline underline-offset-2 cursor-pointer"
+                                >
+                                  <Ruler className="w-3 h-3 text-zinc-600" />
+                                  <span>Size Guide</span>
+                                </button>
+                              ) : null;
+                            })()}
                           </div>
 
                           <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">

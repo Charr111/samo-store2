@@ -678,6 +678,9 @@ export default function App() {
   const productsRef = useRef<ProductItem[]>(products);
   productsRef.current = products;
   const directUrlInitializedRef = useRef<boolean>(false);
+  const userNavigatedManuallyRef = useRef<boolean>(false);
+  const [hasHydratedRemoteCatalog, setHasHydratedRemoteCatalog] =
+    useState<boolean>(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState<boolean>(false);
   const [cartDrawerInitialStep, setCartDrawerInitialStep] = useState<
     'cart' | 'checkout'
@@ -951,9 +954,11 @@ export default function App() {
       return;
     }
 
-    const delayMs =
-      Math.max(1, Math.min(300, Number(newsletterPopupConfig.delaySeconds) || 10)) *
-      1000;
+    const rawDelaySeconds = Number(newsletterPopupConfig.delaySeconds ?? 10);
+    const safeDelaySeconds = Number.isFinite(rawDelaySeconds)
+      ? Math.max(0, Math.min(300, rawDelaySeconds))
+      : 10;
+    const delayMs = safeDelaySeconds * 1000;
     const maxPerDay = Math.max(
       1,
       Math.min(50, Number(newsletterPopupConfig.maxTimesPerDay) || 1)
@@ -1323,7 +1328,10 @@ export default function App() {
         products,
         search
       );
-      if (!directUrlInitializedRef.current) {
+      if (
+        !directUrlInitializedRef.current ||
+        (hasHydratedRemoteCatalog && !userNavigatedManuallyRef.current)
+      ) {
         if (parsed.matchedProduct && !activeProductModal) {
           setActiveProductModal(parsed.matchedProduct);
         }
@@ -1363,7 +1371,61 @@ export default function App() {
         }
       }
     }
-  }, [products, categories]);
+  }, [products, categories, hasHydratedRemoteCatalog]);
+
+  // Reconcile persisted shopping bag items against the latest live catalog products (prices, discounts, stock, visibility)
+  useEffect(() => {
+    if (products.length === 0) return;
+    setCartItems((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const nextList: CartItem[] = [];
+      for (const ci of prev) {
+        const liveProduct = products.find((p) => p.id === ci.product.id);
+        if (!liveProduct || liveProduct.hiddenFromStore || !liveProduct.inStock) {
+          changed = true;
+          continue;
+        }
+        const maxAvailable = getMaxAvailableForCartSelection(
+          liveProduct,
+          ci.selectedSize,
+          ci.selectedColor,
+          ci.selectedSetSizes
+        );
+        if (maxAvailable <= 0) {
+          changed = true;
+          continue;
+        }
+        const nextQty = Math.min(ci.quantity, maxAvailable);
+        const liveColorVariant =
+          ci.selectedColor && Array.isArray(liveProduct.colorVariants)
+            ? liveProduct.colorVariants.find(
+                (v) =>
+                  v.colorName.trim().toLowerCase() ===
+                  ci.selectedColor!.trim().toLowerCase()
+              )
+            : undefined;
+        const nextColorImage =
+          liveColorVariant?.imageUrl || ci.selectedColorImage;
+        if (
+          nextQty !== ci.quantity ||
+          liveProduct !== ci.product ||
+          nextColorImage !== ci.selectedColorImage
+        ) {
+          changed = true;
+          nextList.push({
+            ...ci,
+            product: liveProduct,
+            selectedColorImage: nextColorImage,
+            quantity: nextQty,
+          });
+        } else {
+          nextList.push(ci);
+        }
+      }
+      return changed ? nextList : prev;
+    });
+  }, [products]);
 
   // Track Google Auth state for Admin login
   useEffect(() => {
@@ -1658,6 +1720,7 @@ export default function App() {
                 : prev.updatedAt,
           }));
         }
+        setHasHydratedRemoteCatalog(true);
       } catch {}
     };
 
@@ -1696,6 +1759,7 @@ export default function App() {
 
   // Navigation handler updating browser URL (supporting /<department>/<category-slug>)
   const handleNavigate = (route: RoutePath, categoryName?: string) => {
+    userNavigatedManuallyRef.current = true;
     setSearchQuery('');
     if (activeProductModal) {
       setActiveProductModal(null);
@@ -1717,6 +1781,7 @@ export default function App() {
 
   // Category tab selection handler updating URL to /<department>/<category-slug>
   const handleSelectCategory = (categoryName: string) => {
+    userNavigatedManuallyRef.current = true;
     setSearchQuery('');
     if (activeProductModal) {
       setActiveProductModal(null);
@@ -1732,6 +1797,7 @@ export default function App() {
 
   // Product Pop-Up Modal open handler updating URL to /<department>/<category-slug>/<product-slug>
   const handleOpenProductModal = (product: ProductItem) => {
+    userNavigatedManuallyRef.current = true;
     const richProd =
       pickRichestProduct([
         product,
@@ -1763,6 +1829,7 @@ export default function App() {
 
   // Product Pop-Up Modal close handler returning cleanly to the category URL
   const handleCloseProductModal = () => {
+    userNavigatedManuallyRef.current = true;
     cartReturnProductRef.current = null;
     setActiveProductModal(null);
     const categoryUrl = buildCategoryUrl(currentRoute, selectedCategory);
@@ -2041,7 +2108,12 @@ export default function App() {
             ci.selectedSize === size &&
             (ci.selectedColor || '') === (selectedColor || '')
           ) {
-            const maxForSize = getSizeQuantity(ci.product, size, selectedColor);
+            const maxForSize = getMaxAvailableForCartSelection(
+              ci.product,
+              size,
+              selectedColor,
+              ci.selectedSetSizes
+            );
             const nextQty = Math.min(maxForSize, ci.quantity + delta);
             return nextQty > 0 ? { ...ci, quantity: nextQty } : null;
           }
@@ -2136,10 +2208,12 @@ export default function App() {
       })),
     });
 
+    const currentProds = productsRef.current;
     const updatedCatalog =
       newOrder.status === 'accepted'
-        ? decrementStockForAcceptedOrder(products, newOrder)
-        : products;
+        ? decrementStockForAcceptedOrder(currentProds, newOrder)
+        : currentProds;
+    productsRef.current = updatedCatalog;
     setProducts(updatedCatalog);
     setActiveProductModal((prev) => {
       if (!prev) return null;
@@ -2703,22 +2777,77 @@ export default function App() {
 
   const handleDeleteProduct = async (id: string) => {
     const targetProduct = productsRef.current.find((p) => p.id === id);
+    const nextDeleted = Array.from(new Set([...deletedProductIds, id]));
+    const nextProds = productsRef.current.filter((p) => p.id !== id);
+
     if (targetProduct) {
-      const r2UrlsToDelete: string[] = [
+      const candidateUrls: string[] = [
         targetProduct.imageUrl,
         ...(targetProduct.galleryUrls || []),
         ...(targetProduct.colorVariants || []).flatMap((v) => [
           v.imageUrl,
           ...(v.galleryUrls || []),
         ]),
-      ].filter(Boolean);
-      if (r2UrlsToDelete.length > 0) {
-        deleteMediaFromR2(r2UrlsToDelete).catch(() => {});
+      ]
+        .map((u) => (typeof u === 'string' ? u.trim() : ''))
+        .filter(Boolean);
+
+      if (candidateUrls.length > 0) {
+        const stillReferencedUrls = new Set<string>();
+        for (const p of nextProds) {
+          const pUrls = [
+            p.imageUrl,
+            ...(p.galleryUrls || []),
+            ...(p.colorVariants || []).flatMap((v) => [
+              v.imageUrl,
+              ...(v.galleryUrls || []),
+            ]),
+            ...(p.setItems || []).flatMap((si) =>
+              (si.colorVariants || []).flatMap((cv) => [
+                cv.imageUrl,
+                ...(cv.galleryUrls || []),
+              ])
+            ),
+          ];
+          for (const u of pUrls) {
+            if (typeof u === 'string' && u.trim()) {
+              stillReferencedUrls.add(u.trim());
+            }
+          }
+        }
+        const bannerUrls = [
+          siteBanners.homeHeroVideoUrl,
+          siteBanners.homeHeroDesktopVideoUrl,
+          siteBanners.homeHeroImageUrl,
+          siteBanners.homeHeroDesktopImageUrl,
+          siteBanners.homeMiddleBannerUrl,
+          siteBanners.homeMiddleDesktopBannerUrl,
+          siteBanners.homeBottomNewArrivalsUrl,
+          siteBanners.homeBottomGiftsUrl,
+          siteBanners.homeBottomShowroomUrl,
+          siteBanners.showroomHeroBannerUrl,
+          siteBanners.showroomHeroDesktopBannerUrl,
+          siteBanners.orderEmailBannerUrl,
+          siteBanners.orderEmailPromoBannerUrl,
+          ...Object.values(siteBanners.categoryBanners || {}).flatMap((cb) => [
+            cb.imageUrl,
+            cb.desktopImageUrl,
+          ]),
+        ];
+        for (const u of bannerUrls) {
+          if (typeof u === 'string' && u.trim()) {
+            stillReferencedUrls.add(u.trim());
+          }
+        }
+        const unreferencedUrls = Array.from(new Set(candidateUrls)).filter(
+          (u) => !stillReferencedUrls.has(u)
+        );
+        if (unreferencedUrls.length > 0) {
+          deleteMediaFromR2(unreferencedUrls).catch(() => {});
+        }
       }
     }
 
-    const nextDeleted = Array.from(new Set([...deletedProductIds, id]));
-    const nextProds = productsRef.current.filter((p) => p.id !== id);
     productsRef.current = nextProds;
     setDeletedProductIds(nextDeleted);
     setProducts(nextProds);
@@ -2788,9 +2917,10 @@ export default function App() {
     // When admin accepts an order, reduce the stock quantity of the bought size(s) / color(s)
     if (targetOrder && status === 'accepted' && !wasAlreadyAccepted) {
       const updatedCatalog = decrementStockForAcceptedOrder(
-        products,
+        productsRef.current,
         targetOrder
       );
+      productsRef.current = updatedCatalog;
       setProducts(updatedCatalog);
       setActiveProductModal((prev) => {
         if (!prev) return null;
@@ -2800,12 +2930,17 @@ export default function App() {
         orders: nextOrders,
         products: updatedCatalog,
       });
-    } else if (targetOrder && wasAlreadyAccepted && status === 'rejected') {
-      // Stock is restored ONLY when admin explicitly clicks Reject on an accepted order
+    } else if (
+      targetOrder &&
+      wasAlreadyAccepted &&
+      (status === 'rejected' || status === 'pending')
+    ) {
+      // Restore stock whenever an accepted order is moved to rejected or reverted to pending so stock is never double-deducted
       const updatedCatalog = restoreStockForCanceledOrder(
-        products,
+        productsRef.current,
         targetOrder
       );
+      productsRef.current = updatedCatalog;
       setProducts(updatedCatalog);
       setActiveProductModal((prev) => {
         if (!prev) return null;
@@ -2841,9 +2976,10 @@ export default function App() {
     let catalogPatchPromise: Promise<unknown>;
     if (!wasAlreadyAccepted) {
       const updatedCatalog = decrementStockForAcceptedOrder(
-        products,
+        productsRef.current,
         verifiedOrder
       );
+      productsRef.current = updatedCatalog;
       setProducts(updatedCatalog);
       setActiveProductModal((prev) => {
         if (!prev) return null;
@@ -2940,10 +3076,11 @@ export default function App() {
         const nextOrders: OrderItem[] = orders.map((o) =>
           o.status === 'pending' ? { ...o, status: 'accepted' } : o
         );
-        let nextCatalog = products;
+        let nextCatalog = productsRef.current;
         for (const pendingOrd of pendingList) {
           nextCatalog = decrementStockForAcceptedOrder(nextCatalog, pendingOrd);
         }
+        productsRef.current = nextCatalog;
         setOrders(nextOrders);
         setProducts(nextCatalog);
         await pushServerCatalogPatch({
@@ -3321,10 +3458,18 @@ export default function App() {
     }
 
     if (catalogSortBy === 'price-asc') {
-      return [...baseList].sort((a, b) => a.price - b.price);
+      return [...baseList].sort(
+        (a, b) =>
+          getEffectiveProductPrice(a).effectivePrice -
+          getEffectiveProductPrice(b).effectivePrice
+      );
     }
     if (catalogSortBy === 'price-desc') {
-      return [...baseList].sort((a, b) => b.price - a.price);
+      return [...baseList].sort(
+        (a, b) =>
+          getEffectiveProductPrice(b).effectivePrice -
+          getEffectiveProductPrice(a).effectivePrice
+      );
     }
     return baseList;
   }, [
@@ -4299,10 +4444,6 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.04em] text-zinc-950 whitespace-nowrap">
-                    <span>FILTERS</span>
-                    <span aria-hidden="true" className="text-zinc-400">
-                      ·
-                    </span>
                     <label htmlFor="samo-catalog-sort" className="text-zinc-950">
                       SORT BY:
                     </label>

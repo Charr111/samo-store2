@@ -88,8 +88,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const handleCategoryClick = (dept: Department, catName: string) => {
     const targetRoute: RoutePath = dept === 'women' ? '/women' : '/kids';
-    onNavigate(targetRoute);
-    onSelectCategory(catName);
+    onNavigate(targetRoute, catName);
     setDrawerOpen(false);
   };
 
@@ -187,8 +186,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               href="/women"
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('/women');
-                onSelectCategory('all');
+                onNavigate('/women', 'all');
               }}
               className={`py-1 transition-colors duration-300 whitespace-nowrap shrink-0 ${
                 currentRoute === '/women'
@@ -206,8 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               href="/kids"
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('/kids');
-                onSelectCategory('all');
+                onNavigate('/kids', 'all');
               }}
               className={`py-1 transition-colors duration-300 whitespace-nowrap shrink-0 ${
                 currentRoute === '/kids'
@@ -225,8 +222,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               href="/gifts"
               onClick={(e) => {
                 e.preventDefault();
-                onNavigate('/gifts');
-                onSelectCategory('all');
+                onNavigate('/gifts', 'all');
               }}
               className={`py-1 transition-colors duration-300 whitespace-nowrap shrink-0 ${
                 currentRoute === '/gifts'
@@ -249,8 +245,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             href="/home"
             onClick={(e) => {
               e.preventDefault();
-              onNavigate('/home');
-              onSelectCategory('all');
+              onNavigate('/home', 'all');
             }}
             aria-label="SAMO Home"
             className="relative inline-flex items-center justify-center shrink-0"
@@ -525,8 +520,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onNavigate(drawerTab === 'women' ? '/women' : '/kids');
-                  onSelectCategory('all');
+                  onNavigate(drawerTab === 'women' ? '/women' : '/kids', 'all');
                   setDrawerOpen(false);
                 }}
                 className="w-full flex items-center justify-between py-3 border-b border-zinc-200 text-xs font-bold tracking-[0.14em] uppercase text-zinc-950 hover:pl-1 transition-all cursor-pointer"
