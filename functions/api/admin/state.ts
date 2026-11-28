@@ -21,7 +21,9 @@ export const onRequestGet = async (context: {
   const corsHeaders = getCorsHeaders(context.request);
   try {
     const d1Binding = context.env.DB || context.env.SAMO_D1;
-    const snapshot = await readCatalogSnapshot(context.env);
+    const snapshot = await readCatalogSnapshot(context.env, {
+      throwOnError: Boolean(d1Binding),
+    });
     const extraAdmins = Array.isArray(snapshot.admins)
       ? (snapshot.admins as Array<{ email?: string }>)
       : [];
@@ -60,7 +62,7 @@ export const onRequestGet = async (context: {
             : 'Failed to load admin catalog state.',
       }),
       {
-        status: 500,
+        status: 503,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }
     );

@@ -115,8 +115,13 @@ export const onRequestPost = async (context: {
       .json()
       .catch(() => ({}))) as CreatePreorderInput;
 
+    const d1Binding = context.env.DB || context.env.SAMO_D1;
     const result = await executeCreatePreorder(payload, {
-      readState: () => readCatalogSnapshot(context.env),
+      readState: () =>
+        readCatalogSnapshot(context.env, {
+          forceFresh: true,
+          throwOnError: Boolean(d1Binding),
+        }),
       writeState: (patch) => applyCatalogPatch(context.env, patch),
     });
 

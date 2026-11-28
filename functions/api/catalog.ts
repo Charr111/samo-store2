@@ -52,7 +52,16 @@ let isolateCacheTimestamp = 0;
 let garmentCodeColumnMigrated = false;
 let hiddenFromStoreColumnMigrated = false;
 let promoMaxUsesColumnMigrated = false;
+let categoryColumnsMigrated = false;
+let preorderColumnsMigrated = false;
+let adminColumnsMigrated = false;
 let unusedSecondaryIndexesDropped = false;
+
+export function invalidateIsolateCatalogCache(): void {
+  isolateCatalogCache = null;
+  isolatePublicCatalogJson = null;
+  isolateCacheTimestamp = 0;
+}
 
 function safeJsonParse<T = unknown>(str: unknown, fallback: T): T {
   if (typeof str !== 'string' || !str.trim()) return fallback;
@@ -317,9 +326,15 @@ async function readFromD1(
     const categories = (catsRes.results || []).map((c: any) => ({
       id: c.id,
       name: c.name,
+      ...(typeof c.slug === 'string' && c.slug.trim()
+        ? { slug: c.slug.trim() }
+        : {}),
+      ...(typeof c.description === 'string' && c.description.trim()
+        ? { description: c.description }
+        : {}),
       department: c.department,
       sortOrder:
-        typeof c.display_order === 'number' && c.display_order > 0
+        typeof c.display_order === 'number' && Number.isFinite(c.display_order)
           ? c.display_order
           : undefined,
       displayOrder: c.display_order ?? 0,
@@ -392,22 +407,32 @@ async function readFromD1(
           ? safeJsonParse<Record<string, any> | null>(pr.client_email, null)
           : null;
       const contactVal =
+        pr.customer_contact ||
         pr.client_name ||
         pr.client_phone ||
         (parsedEmailMeta ? parsedEmailMeta.clientEmail : pr.client_email) ||
         '';
+      const resolvedSize = pr.selected_size || pr.size || '';
+      const resolvedColor = pr.selected_color || pr.color_name || undefined;
+      const resolvedImage =
+        pr.product_image || parsedEmailMeta?.productImage || '';
+      const resolvedDept =
+        (pr.department || parsedEmailMeta?.department) === 'kids'
+          ? 'kids'
+          : 'women';
+      const resolvedCategory =
+        pr.category || parsedEmailMeta?.category || '';
       return {
         id: pr.id,
         productId: pr.product_id || '',
         productName: pr.product_name || '',
-        productImage: parsedEmailMeta?.productImage || '',
-        department:
-          parsedEmailMeta?.department === 'kids' ? 'kids' : 'women',
-        category: parsedEmailMeta?.category || '',
-        selectedSize: pr.size || '',
-        size: pr.size || '',
-        ...(pr.color_name
-          ? { selectedColor: pr.color_name, colorName: pr.color_name }
+        productImage: resolvedImage,
+        department: resolvedDept,
+        category: resolvedCategory,
+        selectedSize: resolvedSize,
+        size: resolvedSize,
+        ...(resolvedColor
+          ? { selectedColor: resolvedColor, colorName: resolvedColor }
           : {}),
         customerContact: contactVal,
         clientName: pr.client_name || contactVal,
@@ -433,7 +458,7 @@ async function readFromD1(
     const promoCodes = (promosRes.results || []).map((pc: any) => ({
       id: pc.id,
       code: pc.code,
-      discountType: pc.discount_type,
+      discountType: pc.discount_type === 'fixed' ? 'fixed' : 'percentage',
       discountValue: Number(pc.discount_value) || 0,
       minOrderAmount: Number(pc.min_order_amount) || 0,
       maxUsesPerEmail:
@@ -446,10 +471,12 @@ async function readFromD1(
     }));
 
     const admins = (adminsRes.results || []).map((a: any) => ({
+      id: a.id || a.email,
       email: a.email,
-      role: a.role,
-      addedAt: a.added_at,
-      addedBy: a.added_by,
+      role: a.role || 'admin',
+      addedAt: a.added_at || a.created_at,
+      createdAt: a.created_at || a.added_at || new Date().toISOString(),
+      addedBy: a.added_by || 'Super Admin',
     }));
 
     const settingsMap: Record<string, any> = {};
@@ -565,6 +592,8 @@ function buildCategoryPersistSignature(c: any): string {
   return JSON.stringify([
     c?.id || '',
     c?.name || '',
+    c?.slug || '',
+    c?.description || '',
     c?.department || 'women',
     dispOrder,
     isHidden ? 1 : 0,
@@ -782,6 +811,18 @@ async function writeToD1(
   }
 
   if (Array.isArray(patch.categories)) {
+    if (!categoryColumnsMigrated) {
+      try {
+        await db.prepare('ALTER TABLE categories ADD COLUMN slug TEXT;').run();
+      } catch {}
+      try {
+        await db
+          .prepare('ALTER TABLE categories ADD COLUMN description TEXT;')
+          .run();
+      } catch {}
+      categoryColumnsMigrated = true;
+    }
+
     const existingCatSigById = new Map<string, string>();
     for (const ec of currentCategoriesList) {
       if (ec && ec.id) {
@@ -803,10 +844,12 @@ async function writeToD1(
         db
           .prepare(
             `INSERT INTO categories (
-              id, name, department, display_order, hidden_from_nav, size_guides, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+              id, name, slug, description, department, display_order, hidden_from_nav, size_guides, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
               name=excluded.name,
+              slug=excluded.slug,
+              description=excluded.description,
               department=excluded.department,
               display_order=excluded.display_order,
               hidden_from_nav=excluded.hidden_from_nav,
@@ -815,6 +858,8 @@ async function writeToD1(
           .bind(
             c.id,
             c.name || '',
+            c.slug || null,
+            c.description ?? null,
             c.department || 'women',
             dispOrder,
             isHidden ? 1 : 0,
@@ -940,12 +985,37 @@ async function writeToD1(
   }
 
   if (Array.isArray(patch.preorders)) {
+    if (!preorderColumnsMigrated) {
+      const cols = [
+        'selected_size TEXT',
+        'selected_color TEXT',
+        'customer_contact TEXT',
+        'product_image TEXT',
+        'department TEXT',
+        'category TEXT',
+      ];
+      for (const colDef of cols) {
+        try {
+          await db
+            .prepare(`ALTER TABLE preorders ADD COLUMN ${colDef};`)
+            .run();
+        } catch {}
+      }
+      preorderColumnsMigrated = true;
+    }
+
     const existingPreorderSigById = new Map<string, string>();
     for (const ep of currentPreordersList) {
       if (ep && ep.id) {
         existingPreorderSigById.set(
           ep.id,
-          JSON.stringify([ep.id, ep.status || 'pending'])
+          JSON.stringify([
+            ep.id,
+            ep.status || 'pending',
+            ep.selectedSize || ep.size || '',
+            ep.selectedColor || ep.colorName || '',
+            ep.customerContact || ep.clientName || '',
+          ])
         );
       }
     }
@@ -953,26 +1023,43 @@ async function writeToD1(
     for (const pr of patch.preorders as any[]) {
       if (!pr || !pr.id) continue;
       incomingPreorderIds.add(pr.id);
-      const sig = JSON.stringify([pr.id, pr.status || 'pending']);
-      if (existingPreorderSigById.get(pr.id) === sig) continue;
       const resolvedSize = pr.selectedSize || pr.size || '';
       const resolvedColor = pr.selectedColor || pr.colorName || null;
       const resolvedContact = pr.customerContact || pr.clientName || '';
+      const resolvedImage = pr.productImage || '';
+      const resolvedDept = pr.department === 'kids' ? 'kids' : 'women';
+      const resolvedCategory = pr.category || '';
+      const sig = JSON.stringify([
+        pr.id,
+        pr.status || 'pending',
+        resolvedSize,
+        resolvedColor || '',
+        resolvedContact,
+      ]);
+      if (existingPreorderSigById.get(pr.id) === sig) continue;
       const metaEnvelope = JSON.stringify({
         _samoPreMeta: 1,
-        productImage: pr.productImage || '',
-        department: pr.department === 'kids' ? 'kids' : 'women',
-        category: pr.category || '',
+        productImage: resolvedImage,
+        department: resolvedDept,
+        category: resolvedCategory,
         clientEmail: pr.clientEmail || '',
       });
       statements.push(
         db
           .prepare(
             `INSERT INTO preorders (
-              id, product_id, product_name, size, color_name, client_name, client_email, client_phone, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              id, product_id, product_name, size, color_name, client_name, client_email, client_phone,
+              selected_size, selected_color, customer_contact, product_image, department, category,
+              status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
-              status=excluded.status;`
+              status=excluded.status,
+              selected_size=excluded.selected_size,
+              selected_color=excluded.selected_color,
+              customer_contact=excluded.customer_contact,
+              product_image=excluded.product_image,
+              department=excluded.department,
+              category=excluded.category;`
           )
           .bind(
             pr.id,
@@ -980,9 +1067,15 @@ async function writeToD1(
             pr.productName || '',
             resolvedSize,
             resolvedColor,
-            resolvedContact,
+            resolvedContact || 'Client',
             metaEnvelope,
             pr.clientPhone || resolvedContact,
+            resolvedSize,
+            resolvedColor,
+            resolvedContact,
+            resolvedImage,
+            resolvedDept,
+            resolvedCategory,
             pr.status || 'pending',
             pr.createdAt || new Date().toISOString()
           )
@@ -998,28 +1091,47 @@ async function writeToD1(
   }
 
   if (Array.isArray(patch.admins)) {
+    if (!adminColumnsMigrated) {
+      try {
+        await db.prepare('ALTER TABLE admins ADD COLUMN id TEXT;').run();
+      } catch {}
+      try {
+        await db
+          .prepare('ALTER TABLE admins ADD COLUMN created_at TEXT;')
+          .run();
+      } catch {}
+      adminColumnsMigrated = true;
+    }
+
     const currentAdminsList = Array.isArray(current.admins)
       ? (current.admins as any[])
       : [];
     const incomingAdminEmails = new Set<string>();
     for (const adm of patch.admins as any[]) {
-      const email = typeof adm?.email === 'string' ? adm.email.trim().toLowerCase() : '';
+      const email =
+        typeof adm?.email === 'string' ? adm.email.trim().toLowerCase() : '';
       if (!email || email === 'charbelkorab11123@gmail.com') continue;
       incomingAdminEmails.add(email);
+      const createdAtVal =
+        adm.createdAt || adm.addedAt || new Date().toISOString();
       statements.push(
         db
           .prepare(
-            `INSERT INTO admins (email, role, added_at, added_by)
-             VALUES (?, ?, ?, ?)
+            `INSERT INTO admins (id, email, role, added_at, added_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT(email) DO UPDATE SET
+               id=excluded.id,
                role=excluded.role,
-               added_by=excluded.added_by;`
+               added_by=excluded.added_by,
+               created_at=excluded.created_at;`
           )
           .bind(
+            adm.id || email,
             email,
             adm.role || 'admin',
-            adm.createdAt || adm.addedAt || new Date().toISOString(),
-            adm.addedBy || 'Super Admin'
+            createdAtVal,
+            adm.addedBy || 'Super Admin',
+            createdAtVal
           )
       );
     }
@@ -1058,11 +1170,13 @@ async function writeToD1(
           0,
           Math.floor(Number(epc.maxUsesPerEmail) || 0)
         );
+        const normType =
+          epc.discountType === 'fixed' ? 'fixed' : 'percentage';
         existingPromoSigByCode.set(
-          epc.code,
+          String(epc.code).trim().toUpperCase(),
           JSON.stringify([
-            epc.code,
-            epc.discountType || 'percent',
+            String(epc.code).trim().toUpperCase(),
+            normType,
             epc.discountValue ?? 0,
             epc.minOrderAmount ?? 0,
             maxUses,
@@ -1071,19 +1185,23 @@ async function writeToD1(
         );
       }
     }
+    const incomingPromoCodesUpper = new Set<string>();
     for (const pc of patch.promoCodes as any[]) {
       if (!pc || !pc.code) continue;
+      const codeUpper = String(pc.code).trim().toUpperCase();
+      incomingPromoCodesUpper.add(codeUpper);
       const isAct = pc.active !== undefined ? pc.active : pc.isActive;
       const maxUses = Math.max(0, Math.floor(Number(pc.maxUsesPerEmail) || 0));
+      const normType = pc.discountType === 'fixed' ? 'fixed' : 'percentage';
       const sig = JSON.stringify([
-        pc.code,
-        pc.discountType || 'percent',
+        codeUpper,
+        normType,
         pc.discountValue ?? 0,
         pc.minOrderAmount ?? 0,
         maxUses,
         isAct !== false ? 1 : 0,
       ]);
-      if (existingPromoSigByCode.get(pc.code) === sig) continue;
+      if (existingPromoSigByCode.get(codeUpper) === sig) continue;
       statements.push(
         db
           .prepare(
@@ -1098,8 +1216,8 @@ async function writeToD1(
           )
           .bind(
             pc.id || `promo_${Date.now()}`,
-            pc.code,
-            pc.discountType || 'percent',
+            codeUpper,
+            normType,
             pc.discountValue ?? 0,
             pc.minOrderAmount ?? 0,
             maxUses,
@@ -1107,6 +1225,17 @@ async function writeToD1(
             pc.createdAt || new Date().toISOString()
           )
       );
+    }
+    for (const epc of currentPromoCodesList) {
+      const oldCodeUpper =
+        typeof epc?.code === 'string' ? epc.code.trim().toUpperCase() : '';
+      if (oldCodeUpper && !incomingPromoCodesUpper.has(oldCodeUpper)) {
+        statements.push(
+          db
+            .prepare('DELETE FROM promo_codes WHERE UPPER(code) = ?;')
+            .bind(oldCodeUpper)
+        );
+      }
     }
   }
 
@@ -1305,12 +1434,10 @@ export function serializePublicCatalogState(
     updatedAt: typeof state.updatedAt === 'number' ? state.updatedAt : 0,
     products: visibleProducts,
     categories: activeCategories,
-    deletedProductIds: Array.from(
-      new Set([...baseDeletedProductIds, ...hiddenProductIds])
-    ),
-    deletedCategoryIds: Array.from(
-      new Set([...baseDeletedCategoryIds, ...inactiveCategoryIds])
-    ),
+    deletedProductIds: Array.from(new Set(baseDeletedProductIds)),
+    deletedCategoryIds: Array.from(new Set(baseDeletedCategoryIds)),
+    hiddenProductIds: Array.from(new Set(hiddenProductIds)),
+    inactiveCategoryIds: Array.from(new Set(inactiveCategoryIds)),
     ...(publicSiteBanners ? { siteBanners: publicSiteBanners } : {}),
     ...(state.sizeGuideConfig && typeof state.sizeGuideConfig === 'object'
       ? { sizeGuideConfig: state.sizeGuideConfig }
@@ -1355,11 +1482,18 @@ export const onRequestGet = async (context: {
     const d1Binding = context.env.DB || context.env.SAMO_D1;
     if (d1Binding) {
       const d1State = await readFromD1(d1Binding);
-      if (
-        d1State &&
-        Array.isArray(d1State.products) &&
-        d1State.products.length > 0
-      ) {
+      if (!d1State) {
+        return new Response(
+          JSON.stringify({
+            error: 'Database temporarily unavailable. Please try again.',
+          }),
+          {
+            status: 503,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          }
+        );
+      }
+      if (Array.isArray(d1State.products) && d1State.products.length > 0) {
         isolateCatalogCache = d1State;
         const publicJson = JSON.stringify(serializePublicCatalogState(d1State));
         isolatePublicCatalogJson = publicJson;
@@ -1369,6 +1503,10 @@ export const onRequestGet = async (context: {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
+      return new Response(JSON.stringify(serializePublicCatalogState(d1State)), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
     }
 
     return new Response(JSON.stringify({ updatedAt: 0 }), {
@@ -1378,11 +1516,10 @@ export const onRequestGet = async (context: {
   } catch (err) {
     return new Response(
       JSON.stringify({
-        updatedAt: 0,
-        error: err instanceof Error ? err.message : 'Unknown error',
+        error: err instanceof Error ? err.message : 'Catalog service unavailable',
       }),
       {
-        status: 200,
+        status: 503,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }
     );
@@ -1390,10 +1527,12 @@ export const onRequestGet = async (context: {
 };
 
 export async function readCatalogSnapshot(
-  env: Env
+  env: Env,
+  options?: { forceFresh?: boolean; throwOnError?: boolean }
 ): Promise<Record<string, unknown>> {
   const d1Binding = env.DB || env.SAMO_D1;
   if (
+    !options?.forceFresh &&
     isolateCatalogCache &&
     Array.isArray(isolateCatalogCache.products) &&
     isolateCatalogCache.products.length > 0 &&
@@ -1403,20 +1542,22 @@ export async function readCatalogSnapshot(
   }
   if (d1Binding) {
     const fromD1 = await readFromD1(d1Binding);
-    if (
-      fromD1 &&
-      Array.isArray(fromD1.products) &&
-      fromD1.products.length > 0
-    ) {
-      isolateCatalogCache = fromD1;
-      isolatePublicCatalogJson = JSON.stringify(
-        serializePublicCatalogState(fromD1)
-      );
-      isolateCacheTimestamp = Date.now();
+    if (!fromD1 && options?.throwOnError) {
+      throw new Error('Failed to read catalog state from Cloudflare D1.');
+    }
+    if (fromD1) {
+      if (Array.isArray(fromD1.products) && fromD1.products.length > 0) {
+        isolateCatalogCache = fromD1;
+        isolatePublicCatalogJson = JSON.stringify(
+          serializePublicCatalogState(fromD1)
+        );
+        isolateCacheTimestamp = Date.now();
+      }
       return fromD1;
     }
   }
   if (
+    !options?.forceFresh &&
     isolateCatalogCache &&
     Array.isArray(isolateCatalogCache.products) &&
     isolateCatalogCache.products.length > 0
@@ -1430,8 +1571,11 @@ export async function applyCatalogPatch(
   env: Env,
   patch: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
-  const current = await readCatalogSnapshot(env);
   const d1Binding = env.DB || env.SAMO_D1;
+  const current = await readCatalogSnapshot(env, {
+    forceFresh: true,
+    throwOnError: Boolean(d1Binding),
+  });
 
   // Scrub any previously saved webhookUrl/syncSecret out of D1 siteBanners.googleSheetsSync so secrets live strictly in Cloudflare Environment Variables
   let effectivePatch = patch;
@@ -1449,7 +1593,7 @@ export async function applyCatalogPatch(
     const existingSheets =
       existingBanners.googleSheetsSync &&
       typeof existingBanners.googleSheetsSync === 'object'
-      ? (existingBanners.googleSheetsSync as Record<string, unknown>)
+        ? (existingBanners.googleSheetsSync as Record<string, unknown>)
         : {};
 
     effectivePatch = {
@@ -1548,18 +1692,14 @@ export async function applyCatalogPatch(
 
   // Write to Cloudflare D1 SQL if D1 binding is configured (Strict Delta-Only; never writes state/catalog.json to public R2)
   if (d1Binding) {
-    try {
-      await writeToD1(
-        d1Binding,
-        current,
-        effectivePatch,
-        mergedDeletedProducts,
-        mergedDeletedCategories,
-        mergedDeletedOrders
-      );
-    } catch (d1Err) {
-      console.error('Failed to write patch to D1 in Pages:', d1Err);
-    }
+    await writeToD1(
+      d1Binding,
+      current,
+      effectivePatch,
+      mergedDeletedProducts,
+      mergedDeletedCategories,
+      mergedDeletedOrders
+    );
   }
 
   const nextState: Record<string, unknown> = {

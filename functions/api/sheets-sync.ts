@@ -508,7 +508,11 @@ export const onRequestPost = async (context: {
       payload,
       headerSecret,
       {
-        readState: () => readCatalogSnapshot(context.env),
+        readState: () =>
+          readCatalogSnapshot(context.env, {
+            forceFresh:
+              action === 'inbound_sheet_edit' || action === 'pull_from_sheet',
+          }),
         writeState: (patch) => applyCatalogPatch(context.env, patch),
         envWebhookUrl: context.env.GOOGLE_SHEETS_WEBHOOK_URL,
         envSyncSecret: context.env.GOOGLE_SHEETS_SYNC_SECRET,

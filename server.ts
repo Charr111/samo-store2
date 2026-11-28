@@ -170,31 +170,43 @@ let cachedD1Catalog: PersistedCatalogState | null = null;
 let lastD1FetchMs = 0;
 const D1_CACHE_TTL_MS = 30_000;
 
-async function readCatalogState(): Promise<PersistedCatalogState> {
+async function readCatalogState(options?: {
+  forceFresh?: boolean;
+  throwOnD1Error?: boolean;
+}): Promise<PersistedCatalogState> {
   const now = Date.now();
-  if (cachedD1Catalog && now - lastD1FetchMs < D1_CACHE_TTL_MS) {
+  if (
+    !options?.forceFresh &&
+    cachedD1Catalog &&
+    now - lastD1FetchMs < D1_CACHE_TTL_MS
+  ) {
     return cachedD1Catalog;
   }
-  try {
-    const d1State = await readD1CatalogState();
-    if (
-      d1State &&
-      Array.isArray(d1State.products) &&
-      d1State.products.length > 0
-    ) {
-      cachedD1Catalog = d1State;
-      lastD1FetchMs = now;
-      try {
-        fs.writeFileSync(
-          CATALOG_STATE_FILE,
-          JSON.stringify(d1State, null, 2),
-          'utf-8'
-        );
-      } catch {}
-      return d1State;
+  if (hasD1Config()) {
+    try {
+      const d1State = await readD1CatalogState();
+      if (d1State) {
+        if (Array.isArray(d1State.products) && d1State.products.length > 0) {
+          cachedD1Catalog = d1State;
+          lastD1FetchMs = now;
+          try {
+            fs.writeFileSync(
+              CATALOG_STATE_FILE,
+              JSON.stringify(d1State, null, 2),
+              'utf-8'
+            );
+          } catch {}
+          return d1State;
+        }
+      } else if (options?.throwOnD1Error) {
+        throw new Error('Cloudflare D1 catalog read failed.');
+      }
+    } catch (err) {
+      console.warn('[SAMO Weave] D1 read notice:', err);
+      if (options?.throwOnD1Error) {
+        throw err;
+      }
     }
-  } catch (err) {
-    console.warn('[SAMO Weave] D1 read notice, using local cache:', err);
   }
   const localState = readLocalCatalogState();
   cachedD1Catalog = localState;
@@ -205,7 +217,10 @@ async function readCatalogState(): Promise<PersistedCatalogState> {
 async function writeCatalogState(
   patch: Partial<PersistedCatalogState>
 ): Promise<PersistedCatalogState> {
-  const current = await readCatalogState();
+  const current = await readCatalogState({
+    forceFresh: true,
+    throwOnD1Error: hasD1Config(),
+  });
   const mergedDeletedOrders = Array.from(
     new Set([
       ...(Array.isArray(current.deletedOrderIds)
@@ -263,26 +278,26 @@ async function writeCatalogState(
     };
   }
 
-  try {
-    await writeD1CatalogPatch(effectivePatch);
-    const refreshed = await readD1CatalogState();
-    if (refreshed) {
-      cachedD1Catalog = refreshed;
-      lastD1FetchMs = Date.now();
-      try {
-        fs.writeFileSync(
-          CATALOG_STATE_FILE,
-          JSON.stringify(refreshed, null, 2),
-          'utf-8'
-        );
-      } catch {}
-      return refreshed;
+  if (hasD1Config()) {
+    try {
+      await writeD1CatalogPatch(effectivePatch, current);
+      const refreshed = await readD1CatalogState();
+      if (refreshed) {
+        cachedD1Catalog = refreshed;
+        lastD1FetchMs = Date.now();
+        try {
+          fs.writeFileSync(
+            CATALOG_STATE_FILE,
+            JSON.stringify(refreshed, null, 2),
+            'utf-8'
+          );
+        } catch {}
+        return refreshed;
+      }
+    } catch (err) {
+      console.error('[SAMO Weave] D1 write failed:', err);
+      throw err;
     }
-  } catch (err) {
-    console.warn(
-      '[SAMO Weave] D1 write notice, falling back to local state:',
-      err
-    );
   }
   const next: PersistedCatalogState = {
     ...current,
@@ -498,12 +513,21 @@ async function startServer() {
 
   app.get('/api/catalog', async (req, res) => {
     res.set(getCorsHeaders(req.headers.origin as string));
-    const state = await readCatalogState();
-    res.json(
-      serializePublicCatalogState(
-        state as unknown as Record<string, unknown>
-      )
-    );
+    try {
+      const state = await readCatalogState({ throwOnD1Error: hasD1Config() });
+      res.json(
+        serializePublicCatalogState(
+          state as unknown as Record<string, unknown>
+        )
+      );
+    } catch (err) {
+      res.status(503).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Catalog temporarily unavailable.',
+      });
+    }
   });
 
   // Authenticated Admin Full State Endpoint
@@ -513,19 +537,28 @@ async function startServer() {
 
   app.get('/api/admin/state', async (req, res) => {
     res.set(getCorsHeaders(req.headers.origin as string));
-    const authCheck = await verifyExpressAdminRequest(req);
-    if (!authCheck.authorized) {
-      res.status(authCheck.status).json({
-        error: authCheck.error || 'Unauthorized admin access.',
+    try {
+      const authCheck = await verifyExpressAdminRequest(req);
+      if (!authCheck.authorized) {
+        res.status(authCheck.status).json({
+          error: authCheck.error || 'Unauthorized admin access.',
+        });
+        return;
+      }
+      const state = await readCatalogState({ throwOnD1Error: hasD1Config() });
+      res.json(
+        sanitizeCatalogStateForClient(
+          state as unknown as Record<string, unknown>
+        )
+      );
+    } catch (err) {
+      res.status(503).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Admin state temporarily unavailable.',
       });
-      return;
     }
-    const state = await readCatalogState();
-    res.json(
-      sanitizeCatalogStateForClient(
-        state as unknown as Record<string, unknown>
-      )
-    );
   });
 
   // Dynamic XML Sitemap Endpoint for Google Search Console
@@ -602,16 +635,20 @@ async function startServer() {
   // Authenticated Admin Catalog Mutation Endpoint
   app.post('/api/catalog', async (req, res) => {
     res.set(getCorsHeaders(req.headers.origin as string));
-    const authCheck = await verifyExpressAdminRequest(req);
-    if (!authCheck.authorized) {
-      res.status(authCheck.status).json({
-        error: authCheck.error || 'Unauthorized admin access.',
-      });
-      return;
-    }
+    try {
+      const authCheck = await verifyExpressAdminRequest(req);
+      if (!authCheck.authorized) {
+        res.status(authCheck.status).json({
+          error: authCheck.error || 'Unauthorized admin access.',
+        });
+        return;
+      }
 
-    const body = req.body || {};
-    const current = await readCatalogState();
+      const body = req.body || {};
+      const current = await readCatalogState({
+        forceFresh: true,
+        throwOnD1Error: hasD1Config(),
+      });
     const mergedDeletedProducts = Array.from(
       new Set([
         ...(current.deletedProductIds || []),
@@ -733,11 +770,19 @@ async function startServer() {
       deletedCategoryIds: mergedDeletedCategories,
       deletedOrderIds: mergedDeletedOrders,
     });
-    res.json(
-      sanitizeCatalogStateForClient(
-        updated as unknown as Record<string, unknown>
-      )
-    );
+      res.json(
+        sanitizeCatalogStateForClient(
+          updated as unknown as Record<string, unknown>
+        )
+      );
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Failed to persist catalog changes.',
+      });
+    }
   });
 
   // Public Promo Validation Endpoint
@@ -775,7 +820,10 @@ async function startServer() {
     try {
       const result = await executeCreateOrder(req.body || {}, {
         readState: async () =>
-          (await readCatalogState()) as unknown as Record<string, unknown>,
+          (await readCatalogState({
+            forceFresh: true,
+            throwOnD1Error: hasD1Config(),
+          })) as unknown as Record<string, unknown>,
         writeState: async (patch) =>
           (await writeCatalogState(
             patch as Partial<PersistedCatalogState>
@@ -855,7 +903,10 @@ async function startServer() {
     try {
       const result = await executeCreatePreorder(req.body || {}, {
         readState: async () =>
-          (await readCatalogState()) as unknown as Record<string, unknown>,
+          (await readCatalogState({
+            forceFresh: true,
+            throwOnD1Error: hasD1Config(),
+          })) as unknown as Record<string, unknown>,
         writeState: async (patch) =>
           (await writeCatalogState(
             patch as Partial<PersistedCatalogState>
@@ -903,7 +954,12 @@ async function startServer() {
         headerSecret,
         {
           readState: async () =>
-            (await readCatalogState()) as unknown as Record<string, unknown>,
+            (await readCatalogState({
+              forceFresh:
+                action === 'inbound_sheet_edit' ||
+                action === 'pull_from_sheet',
+              throwOnD1Error: hasD1Config(),
+            })) as unknown as Record<string, unknown>,
           writeState: async (patch) =>
             (await writeCatalogState(
               patch as Partial<PersistedCatalogState>
@@ -1182,6 +1238,7 @@ async function startServer() {
 
       if (hasD1Config()) {
         await upsertD1NewsletterSubscriber(newSub);
+        cachedD1Catalog = null;
         lastD1FetchMs = 0;
       } else {
         const current = await readCatalogState();
@@ -1276,16 +1333,9 @@ async function startServer() {
 
       const targetId = req.params.id;
       if (hasD1Config()) {
-        const all = await readD1NewsletterSubscribers();
-        const target = all.find(
-          (s) =>
-            s.id === targetId ||
-            s.email.toLowerCase() === targetId.toLowerCase()
-        );
-        if (target) {
-          await deleteD1NewsletterSubscriber(target.email);
-          lastD1FetchMs = 0;
-        }
+        await deleteD1NewsletterSubscriber(targetId);
+        cachedD1Catalog = null;
+        lastD1FetchMs = 0;
         const filtered = await readD1NewsletterSubscribers();
         res.status(200).json({ success: true, subscribers: filtered });
         return;

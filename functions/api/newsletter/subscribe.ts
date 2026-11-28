@@ -1,5 +1,9 @@
 import { getCorsHeaders } from '../_auth';
-import type { D1DatabaseBinding, Env } from '../catalog';
+import {
+  invalidateIsolateCatalogCache,
+  type D1DatabaseBinding,
+  type Env,
+} from '../catalog';
 import {
   resolveWorkerClientIp,
   workerSubscribedNewsletterIpsMemory,
@@ -87,6 +91,7 @@ export const onRequestPost = async (context: {
           newSub.subscribedAt
         )
         .run();
+      invalidateIsolateCatalogCache();
     }
 
     return new Response(

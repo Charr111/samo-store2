@@ -675,25 +675,30 @@ export async function deleteMediaFromR2(
   if (keys.length === 0) {
     return { deletedKeys: [] };
   }
+  const authHeaders = await getAdminAuthHeaders({
+    'Content-Type': 'application/json',
+  });
+  const res = await fetch('/api/r2-delete', {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ keys }),
+  });
+  let data: { deletedKeys?: string[]; error?: string } = {};
   try {
-    const authHeaders = await getAdminAuthHeaders({
-      'Content-Type': 'application/json',
-    });
-    const res = await fetch('/api/r2-delete', {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({ keys }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        deletedKeys: Array.isArray(data?.deletedKeys) ? data.deletedKeys : keys,
-      };
+    data = await res.json();
+  } catch {
+    if (!res.ok) {
+      throw new Error(`R2 media delete failed with HTTP ${res.status}.`);
     }
-  } catch (err) {
-    console.warn('[SAMO Weave] R2 media delete notice:', err);
   }
-  return { deletedKeys: keys };
+  if (!res.ok) {
+    throw new Error(
+      data?.error || `R2 media delete failed with HTTP ${res.status}.`
+    );
+  }
+  return {
+    deletedKeys: Array.isArray(data?.deletedKeys) ? data.deletedKeys : keys,
+  };
 }
 
 /**

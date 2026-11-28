@@ -1810,15 +1810,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       merged.colorVariants.length > 0
     ) {
       const firstCv = merged.colorVariants[0];
-      if (!firstCv.imageUrl || firstCv.imageUrl === currentProd.imageUrl) {
-        merged.colorVariants = [
-          {
-            ...firstCv,
-            imageUrl: updates.imageUrl,
-          },
-          ...merged.colorVariants.slice(1),
-        ];
-      }
+      merged.colorVariants = [
+        {
+          ...firstCv,
+          imageUrl: updates.imageUrl,
+        },
+        ...merged.colorVariants.slice(1),
+      ];
     }
 
     if (
@@ -1896,14 +1894,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           colorVariants,
           prev.sizeType
         );
+        const editedFirstColorImg =
+          prev.colorVariants?.[0] &&
+          colorVariants[0]?.imageUrl !== prev.colorVariants[0]?.imageUrl;
         return {
           ...prev,
           hasColors: true,
           colorVariants,
-          imageUrl:
-            prev.imageUrl?.trim() ||
-            colorVariants[0]?.imageUrl ||
-            prev.imageUrl,
+          imageUrl: editedFirstColorImg
+            ? (colorVariants[0]?.imageUrl ?? '')
+            : prev.imageUrl?.trim() ||
+              colorVariants[0]?.imageUrl ||
+              prev.imageUrl,
           ...synced,
         };
       }
@@ -2014,7 +2016,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           hasColors: true,
           colorVariants: next,
           imageUrl: editedFirstColorImage
-            ? next[0]?.imageUrl || prev.imageUrl
+            ? (next[0]?.imageUrl ?? '')
             : prev.imageUrl?.trim() || next[0]?.imageUrl || prev.imageUrl,
           ...synced,
         };
@@ -2412,7 +2414,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
     setEditingProductId(null);
     if (orphanDraftUploads.length > 0) {
-      await deleteMediaFromR2(orphanDraftUploads);
+      try {
+        await deleteMediaFromR2(orphanDraftUploads);
+      } catch (r2Err) {
+        console.warn('[SAMO R2] Discard draft media cleanup notice:', r2Err);
+      }
     }
   };
 
@@ -2439,15 +2445,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
     setProductPendingSave(null);
     setDiscardDraftConfirmOpen(false);
+
+    try {
+      await onUpdateProductMeta(finalProduct.id, {
+        ...finalProduct,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (saveErr) {
+      const msg =
+        saveErr instanceof Error
+          ? saveErr.message
+          : 'Failed to save product to Cloudflare D1.';
+      setItemFeedback(`⚠ Error saving "${finalProduct.name}": ${msg}`);
+      return;
+    }
+
     setDraftUploadedR2Urls([]);
 
-    await onUpdateProductMeta(finalProduct.id, {
-      ...finalProduct,
-      updatedAt: new Date().toISOString(),
-    });
-
     if (removedOrReplacedUrls.length > 0) {
-      await deleteMediaFromR2(removedOrReplacedUrls);
+      try {
+        await deleteMediaFromR2(removedOrReplacedUrls);
+      } catch (r2Err) {
+        console.warn('[SAMO R2] Replaced media cleanup notice:', r2Err);
+      }
     }
 
     setItemFeedback(

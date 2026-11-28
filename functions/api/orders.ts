@@ -251,7 +251,7 @@ export async function executeCreateOrder(
           p.name.trim().toLowerCase() === productName.trim().toLowerCase())
     );
 
-    if (!matchedProd) {
+    if (!matchedProd || matchedProd.hiddenFromStore === true) {
       return {
         status: 400,
         body: {
@@ -403,7 +403,9 @@ export async function executeCreateOrder(
       ? currentState.codEnabled
       : false;
   const paymentMethod: PaymentMethod =
-    payload?.paymentMethod === 'COD' && codEnabled
+    deliveryMethod === 'SAMO Showroom Pickup' && payload?.paymentMethod === 'SRP'
+      ? 'SRP'
+      : payload?.paymentMethod === 'COD' && codEnabled
       ? 'COD'
       : 'Whish/OMT Payment';
 
@@ -540,7 +542,7 @@ export async function executeCreateOrder(
     body: {
       ok: true,
       order: newOrder,
-      products: updatedProducts,
+      products: updatedProducts.filter((p) => p && p.hiddenFromStore !== true),
     },
   };
 }
@@ -565,8 +567,13 @@ export const onRequestPost = async (context: {
       .json()
       .catch(() => ({}))) as Record<string, any>;
 
+    const d1Binding = context.env.DB || context.env.SAMO_D1;
     const result = await executeCreateOrder(payload, {
-      readState: () => readCatalogSnapshot(context.env),
+      readState: () =>
+        readCatalogSnapshot(context.env, {
+          forceFresh: true,
+          throwOnError: Boolean(d1Binding),
+        }),
       writeState: (patch) => applyCatalogPatch(context.env, patch),
       onAfterOrderCreated: async ({
         order,

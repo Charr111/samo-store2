@@ -96,14 +96,10 @@ import {
 import { mergeSizeGuideConfig } from './utils/sizeGuideLogic';
 import {
   auth,
-  db,
-  doc,
   firebaseSignOut,
   getAdminAuthHeaders,
   googleProvider,
   onAuthStateChanged,
-  onSnapshot,
-  setDoc,
   signInWithPopup,
   User,
 } from './lib/firebase';
@@ -287,6 +283,17 @@ function buildProductsQuantitySignature(prods: ProductItem[]): string {
     .join(';');
 }
 
+function notifyAdminSaveError(message: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent('samo-admin-save-error', {
+        detail: { message },
+      })
+    );
+  } catch {}
+}
+
 async function pushServerCatalogPatch(
   patch: Record<string, unknown>,
   options?: { skipSheetsPush?: boolean; forceSheetsPush?: boolean }
@@ -301,11 +308,21 @@ async function pushServerCatalogPatch(
     const authHeaders = await getAdminAuthHeaders({
       'Content-Type': 'application/json',
     });
-    await fetch('/api/catalog', {
+    const res = await fetch('/api/catalog', {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify(patch),
     });
+    if (!res.ok) {
+      const errData = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      const errMsg =
+        typeof errData?.error === 'string' && errData.error.trim()
+          ? errData.error.trim()
+          : `Failed to save changes to Cloudflare D1 (HTTP ${res.status}).`;
+      throw new Error(errMsg);
+    }
     if (
       !options?.skipSheetsPush &&
       Array.isArray(patch.products) &&
@@ -331,7 +348,13 @@ async function pushServerCatalogPatch(
         }).catch(() => {});
       }
     }
-  } catch {
+  } catch (err) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : 'Network error while saving catalog changes.';
+    notifyAdminSaveError(msg);
+    throw err;
   } finally {
     pendingLocalMutations = Math.max(0, pendingLocalMutations - 1);
     lastLocalMutationMs = Date.now();
@@ -371,17 +394,22 @@ function mergeStoredCategories(
     }
     const seedFallback = INITIAL_CATEGORIES.find((ic) => ic.id === c.id);
     const cleanName = c.name.trim();
-    const cleanSlug = createSafeSlug(cleanName);
+    const cleanSlug =
+      typeof c.slug === 'string' && c.slug.trim()
+        ? c.slug.trim()
+        : createSafeSlug(cleanName);
     const rawAny = c as CategoryItem & {
       displayOrder?: number;
       hiddenFromNav?: boolean;
     };
     const resolvedSortOrder =
-      typeof c.sortOrder === 'number' && Number.isFinite(c.sortOrder) && c.sortOrder > 0
+      typeof c.sortOrder === 'number' &&
+      Number.isFinite(c.sortOrder) &&
+      c.sortOrder >= 0
         ? c.sortOrder
         : typeof rawAny.displayOrder === 'number' &&
           Number.isFinite(rawAny.displayOrder) &&
-          rawAny.displayOrder > 0
+          rawAny.displayOrder >= 0
         ? rawAny.displayOrder
         : seedFallback?.sortOrder;
     const resolvedActive =
@@ -390,10 +418,17 @@ function mergeStoredCategories(
         : typeof rawAny.hiddenFromNav === 'boolean'
         ? !rawAny.hiddenFromNav
         : true;
+    const resolvedDescription =
+      typeof c.description === 'string'
+        ? c.description
+        : seedFallback?.description;
     map.set(c.id, {
       ...c,
       name: cleanName,
       slug: cleanSlug,
+      ...(resolvedDescription !== undefined
+        ? { description: resolvedDescription }
+        : {}),
       sortOrder: resolvedSortOrder,
       active: resolvedActive,
     });
@@ -481,15 +516,20 @@ function normalizeStoredProducts(
       Array.isArray(item.colorVariants) &&
       item.colorVariants.length > 0
     ) {
+      const primaryImage =
+        baseNormalized.imageUrl || item.colorVariants[0]?.imageUrl || '';
+      const syncedVariants = item.colorVariants.map((cv, idx) =>
+        idx === 0 ? { ...cv, imageUrl: primaryImage } : cv
+      );
       const synced = syncProductFromColorVariants(
-        item.colorVariants,
+        syncedVariants,
         baseNormalized.sizeType
       );
       return {
         ...baseNormalized,
         hasColors: true,
-        colorVariants: item.colorVariants,
-        imageUrl: baseNormalized.imageUrl || item.colorVariants[0]?.imageUrl || '',
+        colorVariants: syncedVariants,
+        imageUrl: primaryImage,
         ...synced,
         inStock: explicitOutOfStock ? false : synced.inStock,
       };
@@ -1333,71 +1373,27 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Sync shrinkUploadsEnabled and store settings with live Firebase Firestore (settings/store_config)
+  const [adminSaveError, setAdminSaveError] = useState<string | null>(null);
+
   useEffect(() => {
-    const storeConfigRef = doc(db, 'settings', 'store_config');
-    const unsub = onSnapshot(
-      storeConfigRef,
-      (snap) => {
-        if (!snap.exists()) return;
-        const cfg = snap.data();
-        if (cfg && typeof cfg.shrinkUploadsEnabled === 'boolean') {
-          setShrinkUploadsState(cfg.shrinkUploadsEnabled);
-          setShrinkUploadsEnabled(cfg.shrinkUploadsEnabled);
-        }
-        if (cfg && typeof cfg.autoAcceptOrders === 'boolean') {
-          setAutoAcceptOrders(cfg.autoAcceptOrders);
-        }
-        if (cfg && typeof cfg.showLowStockCount === 'boolean') {
-          setShowLowStockCount(cfg.showLowStockCount);
-        }
-        if (cfg && typeof cfg.codEnabled === 'boolean') {
-          setCodEnabled(cfg.codEnabled);
-        }
-        if (cfg && cfg.newsletterPopupConfig && typeof cfg.newsletterPopupConfig === 'object') {
-          setNewsletterPopupConfig(
-            mergeNewsletterPopupConfig(
-              cfg.newsletterPopupConfig as Partial<NewsletterPopupConfig>
-            )
-          );
-        }
-        if (cfg && cfg.seoConfig && typeof cfg.seoConfig === 'object') {
-          setSeoConfig(cfg.seoConfig as SeoConfigState);
-        }
-        if (
-          cfg &&
-          cfg.adminNotificationState &&
-          typeof cfg.adminNotificationState === 'object'
-        ) {
-          const remoteNotif =
-            cfg.adminNotificationState as Partial<AdminNotificationSyncState>;
-          setAdminNotificationState((prev) => ({
-            readIds: Array.isArray(remoteNotif.readIds)
-              ? remoteNotif.readIds.slice(-35)
-              : prev.readIds,
-            dismissedIds: Array.isArray(remoteNotif.dismissedIds)
-              ? remoteNotif.dismissedIds.slice(-35)
-              : prev.dismissedIds,
-            markedAllReadAt:
-              typeof remoteNotif.markedAllReadAt === 'string'
-                ? remoteNotif.markedAllReadAt
-                : prev.markedAllReadAt,
-            clearedAllAt:
-              typeof remoteNotif.clearedAllAt === 'string'
-                ? remoteNotif.clearedAllAt
-                : prev.clearedAllAt,
-            updatedAt:
-              typeof remoteNotif.updatedAt === 'string'
-                ? remoteNotif.updatedAt
-                : prev.updatedAt,
-          }));
-        }
-      },
-      () => {
-        // Ignore snapshot errors when offline
-      }
-    );
-    return () => unsub();
+    if (typeof window === 'undefined') return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const handleAdminSaveErr = (evt: Event) => {
+      const customEvt = evt as CustomEvent<{ message?: string }>;
+      const msg =
+        customEvt.detail?.message ||
+        'Failed to save changes to Cloudflare D1. Please try again.';
+      setAdminSaveError(msg);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        setAdminSaveError(null);
+      }, 7000);
+    };
+    window.addEventListener('samo-admin-save-error', handleAdminSaveErr);
+    return () => {
+      window.removeEventListener('samo-admin-save-error', handleAdminSaveErr);
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   // Cloudflare D1 Catalog Sync (Public GET /api/catalog on storefront; Authenticated GET /api/admin/state on /admin)
@@ -1416,17 +1412,17 @@ export default function App() {
       }
 
       const isAdminRoute = currentRoute === '/admin';
-      const isSignedInAdmin = Boolean(
-        currentUser && isAuthorizedAdminEmail(currentUser.email, admins)
-      );
+      const hasSignedInUser = Boolean(currentUser);
 
-      // On /admin before the admin user signs in, do not poll public /api/catalog
+      // On /admin before a user signs in with Google, do not poll public /api/catalog
       // so public hidden-product filtering never overwrites admin state.
-      if (isAdminRoute && !isSignedInAdmin) {
+      if (isAdminRoute && !hasSignedInUser) {
         return;
       }
 
-      const useAdminStateEndpoint = isAdminRoute && isSignedInAdmin;
+      // Whenever a user is signed in on /admin, attempt GET /api/admin/state with their Bearer token
+      // so the server checks SUPER_ADMIN_EMAILS + D1 admins authoritatively and returns data.admins.
+      const useAdminStateEndpoint = isAdminRoute && hasSignedInUser;
 
       try {
         const reqHeaders = useAdminStateEndpoint
@@ -1453,37 +1449,6 @@ export default function App() {
           return;
         }
 
-        // If catalog state has not been seeded yet and an authenticated admin is logged in, seed it
-        if (
-          useAdminStateEndpoint &&
-          !data.updatedAt &&
-          (!Array.isArray(data.products) || data.products.length === 0)
-        ) {
-          pushServerCatalogPatch(
-            {
-              products,
-              categories,
-              deletedProductIds,
-              deletedCategoryIds,
-              siteBanners,
-              promoCodes,
-              customMaterials,
-              customColors,
-              orders,
-              preorders,
-              admins,
-              autoAcceptOrders,
-              showLowStockCount,
-              codEnabled,
-              shrinkUploadsEnabled,
-              newsletterPopupConfig,
-              seoConfig,
-            },
-            { skipSheetsPush: true }
-          );
-          return;
-        }
-
         // Skip redundant full-tree re-renders if server state has not changed
         if (
           typeof data.updatedAt === 'number' &&
@@ -1499,6 +1464,9 @@ export default function App() {
         const remoteDeletedIds: string[] = Array.isArray(data.deletedProductIds)
           ? data.deletedProductIds
           : [];
+        const remoteHiddenIds: string[] = Array.isArray(data.hiddenProductIds)
+          ? data.hiddenProductIds
+          : [];
         if (useAdminStateEndpoint) {
           setDeletedProductIds(remoteDeletedIds);
         } else if (remoteDeletedIds.length > 0) {
@@ -1512,6 +1480,11 @@ export default function App() {
         )
           ? data.deletedCategoryIds
           : [];
+        const remoteInactiveCatIds: string[] = Array.isArray(
+          data.inactiveCategoryIds
+        )
+          ? data.inactiveCategoryIds
+          : [];
         if (useAdminStateEndpoint) {
           setDeletedCategoryIds(remoteDeletedCatIds);
         } else if (remoteDeletedCatIds.length > 0) {
@@ -1520,21 +1493,31 @@ export default function App() {
           );
         }
 
+        const excludedProductSeedIds = useAdminStateEndpoint
+          ? remoteDeletedIds
+          : Array.from(new Set([...remoteDeletedIds, ...remoteHiddenIds]));
+
         if (Array.isArray(data.products) && data.products.length > 0) {
           const normalizedRemoteProducts = normalizeStoredProducts(
             data.products as ProductItem[],
-            remoteDeletedIds
+            excludedProductSeedIds
           );
           lastPushedSheetsQuantitySignature =
             buildProductsQuantitySignature(normalizedRemoteProducts);
           setProducts(normalizedRemoteProducts);
         }
 
+        const excludedCategorySeedIds = useAdminStateEndpoint
+          ? remoteDeletedCatIds
+          : Array.from(
+              new Set([...remoteDeletedCatIds, ...remoteInactiveCatIds])
+            );
+
         if (Array.isArray(data.categories) && data.categories.length > 0) {
           setCategories(
             mergeStoredCategories(
               data.categories as CategoryItem[],
-              remoteDeletedCatIds
+              excludedCategorySeedIds
             )
           );
         }
@@ -2223,19 +2206,17 @@ export default function App() {
     preorderId: string,
     status: PreorderStatus
   ) => {
-    setPreorders((prev) => {
-      const next = prev.map((p) => (p.id === preorderId ? { ...p, status } : p));
-      pushServerCatalogPatch({ preorders: next });
-      return next;
-    });
+    const next = preorders.map((p) =>
+      p.id === preorderId ? { ...p, status } : p
+    );
+    setPreorders(next);
+    await pushServerCatalogPatch({ preorders: next });
   };
 
   const handleDeletePreorder = async (preorderId: string) => {
-    setPreorders((prev) => {
-      const next = prev.filter((p) => p.id !== preorderId);
-      pushServerCatalogPatch({ preorders: next });
-      return next;
-    });
+    const next = preorders.filter((p) => p.id !== preorderId);
+    setPreorders(next);
+    await pushServerCatalogPatch({ preorders: next });
   };
 
   // Admin Mutations (All persisted directly to Cloudflare R2 Bucket via /api/catalog)
@@ -2409,17 +2390,13 @@ export default function App() {
   };
 
   const handleDeleteCategory = async (id: string) => {
-    setDeletedCategoryIds((prevDel) => {
-      const nextDel = Array.from(new Set([...prevDel, id]));
-      setCategories((prevCats) => {
-        const nextCats = prevCats.filter((c) => c.id !== id);
-        pushServerCatalogPatch({
-          categories: nextCats,
-          deletedCategoryIds: nextDel,
-        });
-        return nextCats;
-      });
-      return nextDel;
+    const nextDel = Array.from(new Set([...deletedCategoryIds, id]));
+    const nextCats = categories.filter((c) => c.id !== id);
+    setDeletedCategoryIds(nextDel);
+    setCategories(nextCats);
+    await pushServerCatalogPatch({
+      categories: nextCats,
+      deletedCategoryIds: nextDel,
     });
   };
 
@@ -2533,7 +2510,7 @@ export default function App() {
           ...p,
           hasColors: true,
           colorVariants,
-          imageUrl: p.imageUrl || colorVariants[0]?.imageUrl || '',
+          imageUrl: colorVariants[0]?.imageUrl ?? '',
           ...synced,
         };
         updatedRef = updated;
@@ -2586,6 +2563,23 @@ export default function App() {
         featured: nextIsNew,
         showInHomeNewArrivals: nextShowInHomeNa,
       };
+
+      // Keep top-level imageUrl and colorVariants[0].imageUrl synchronized when edited or cleared
+      if (
+        merged.hasColors &&
+        Array.isArray(merged.colorVariants) &&
+        merged.colorVariants.length > 0
+      ) {
+        if (updates.imageUrl !== undefined) {
+          const firstCv = merged.colorVariants[0];
+          merged.colorVariants = [
+            { ...firstCv, imageUrl: updates.imageUrl },
+            ...merged.colorVariants.slice(1),
+          ];
+        } else if (updates.colorVariants) {
+          merged.imageUrl = merged.colorVariants[0]?.imageUrl ?? '';
+        }
+      }
 
       if (
         updates.colorVariants &&
@@ -2708,7 +2702,7 @@ export default function App() {
   };
 
   const handleDeleteProduct = async (id: string) => {
-    const targetProduct = products.find((p) => p.id === id);
+    const targetProduct = productsRef.current.find((p) => p.id === id);
     if (targetProduct) {
       const r2UrlsToDelete: string[] = [
         targetProduct.imageUrl,
@@ -2723,17 +2717,14 @@ export default function App() {
       }
     }
 
-    setDeletedProductIds((prev) => {
-      const nextDeleted = Array.from(new Set([...prev, id]));
-      setProducts((currProds) => {
-        const nextProds = currProds.filter((p) => p.id !== id);
-        pushServerCatalogPatch({
-          products: nextProds,
-          deletedProductIds: nextDeleted,
-        });
-        return nextProds;
-      });
-      return nextDeleted;
+    const nextDeleted = Array.from(new Set([...deletedProductIds, id]));
+    const nextProds = productsRef.current.filter((p) => p.id !== id);
+    productsRef.current = nextProds;
+    setDeletedProductIds(nextDeleted);
+    setProducts(nextProds);
+    await pushServerCatalogPatch({
+      products: nextProds,
+      deletedProductIds: nextDeleted,
     });
   };
 
@@ -2744,44 +2735,42 @@ export default function App() {
       id,
       createdAt: new Date().toISOString(),
     };
-    setPromoCodes((prev) => {
-      const next = [
-        newPromo,
-        ...prev.filter((p) => p.code.toUpperCase() !== promo.code.toUpperCase()),
-      ];
-      pushServerCatalogPatch({ promoCodes: next });
-      return next;
-    });
+    const next = [
+      newPromo,
+      ...promoCodes.filter(
+        (p) => p.code.toUpperCase() !== promo.code.toUpperCase()
+      ),
+    ];
+    setPromoCodes(next);
+    await pushServerCatalogPatch({ promoCodes: next });
   };
 
   const handleDeletePromoCode = async (id: string) => {
-    setPromoCodes((prev) => {
-      const next = prev.filter((p) => p.id !== id);
-      pushServerCatalogPatch({ promoCodes: next });
-      return next;
-    });
+    const next = promoCodes.filter((p) => p.id !== id);
+    setPromoCodes(next);
+    await pushServerCatalogPatch({ promoCodes: next });
   };
 
   const handleAddCustomMaterial = async (materialName: string) => {
     const clean = materialName.trim().slice(0, 60);
     if (!clean) return;
-    setCustomMaterials((prev) => {
-      const next = prev.includes(clean) ? prev : [...prev, clean];
-      pushServerCatalogPatch({ customMaterials: next });
-      return next;
-    });
+    const next = customMaterials.includes(clean)
+      ? customMaterials
+      : [...customMaterials, clean];
+    setCustomMaterials(next);
+    await pushServerCatalogPatch({ customMaterials: next });
   };
 
   const handleAddCustomColor = async (colorName: string) => {
     const clean = colorName.trim().slice(0, 40);
     if (!clean) return;
-    setCustomColors((prev) => {
-      const next = prev.some((c) => c.toLowerCase() === clean.toLowerCase())
-        ? prev
-        : [...prev, clean];
-      pushServerCatalogPatch({ customColors: next });
-      return next;
-    });
+    const next = customColors.some(
+      (c) => c.toLowerCase() === clean.toLowerCase()
+    )
+      ? customColors
+      : [...customColors, clean];
+    setCustomColors(next);
+    await pushServerCatalogPatch({ customColors: next });
   };
 
   const handleUpdateOrderStatus = async (
@@ -2962,68 +2951,27 @@ export default function App() {
           orders: nextOrders,
           products: nextCatalog,
         });
-        try {
-          await setDoc(
-            doc(db, 'settings', 'store_config'),
-            { autoAcceptOrders: true, updatedAt: new Date().toISOString() },
-            { merge: true }
-          );
-        } catch {}
         return;
       }
     }
 
     await pushServerCatalogPatch({ autoAcceptOrders: nextEnabled });
-    try {
-      await setDoc(
-        doc(db, 'settings', 'store_config'),
-        { autoAcceptOrders: nextEnabled, updatedAt: new Date().toISOString() },
-        { merge: true }
-      );
-    } catch {}
   };
 
   const handleToggleShowLowStockCount = async (nextEnabled: boolean) => {
     setShowLowStockCount(nextEnabled);
     await pushServerCatalogPatch({ showLowStockCount: nextEnabled });
-    try {
-      await setDoc(
-        doc(db, 'settings', 'store_config'),
-        { showLowStockCount: nextEnabled, updatedAt: new Date().toISOString() },
-        { merge: true }
-      );
-    } catch {}
   };
 
   const handleToggleShrinkUploads = async (nextEnabled: boolean) => {
     setShrinkUploadsState(nextEnabled);
     setShrinkUploadsEnabled(nextEnabled);
     await pushServerCatalogPatch({ shrinkUploadsEnabled: nextEnabled });
-    try {
-      await setDoc(
-        doc(db, 'settings', 'store_config'),
-        {
-          shrinkUploadsEnabled: nextEnabled,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch {}
   };
 
   const handleToggleCodEnabled = async (nextEnabled: boolean) => {
     setCodEnabled(nextEnabled);
     await pushServerCatalogPatch({ codEnabled: nextEnabled });
-    try {
-      await setDoc(
-        doc(db, 'settings', 'store_config'),
-        {
-          codEnabled: nextEnabled,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch {}
   };
 
   const handleUpdateAdminNotificationState = async (
@@ -3046,16 +2994,6 @@ export default function App() {
     };
     setAdminNotificationState(sanitized);
     await pushServerCatalogPatch({ adminNotificationState: sanitized });
-    try {
-      await setDoc(
-        doc(db, 'settings', 'store_config'),
-        {
-          adminNotificationState: sanitized,
-          updatedAt: sanitized.updatedAt,
-        },
-        { merge: true }
-      );
-    } catch {}
   };
 
   const handleAddAdminByEmail = async (email: string) => {
@@ -3066,22 +3004,18 @@ export default function App() {
       addedBy: currentUser?.email || 'Super Admin',
       createdAt: new Date().toISOString(),
     };
-    setAdmins((prev) => {
-      const next = prev.some((a) => a.email.toLowerCase() === cleanEmail)
-        ? prev
-        : [...prev, record];
-      pushServerCatalogPatch({ admins: next });
-      return next;
-    });
+    const next = admins.some((a) => a.email.toLowerCase() === cleanEmail)
+      ? admins
+      : [...admins, record];
+    setAdmins(next);
+    await pushServerCatalogPatch({ admins: next });
   };
 
   const handleRemoveAdminByEmail = async (email: string) => {
     const cleanEmail = email.trim().toLowerCase();
-    setAdmins((prev) => {
-      const next = prev.filter((a) => a.email.toLowerCase() !== cleanEmail);
-      pushServerCatalogPatch({ admins: next });
-      return next;
-    });
+    const next = admins.filter((a) => a.email.toLowerCase() !== cleanEmail);
+    setAdmins(next);
+    await pushServerCatalogPatch({ admins: next });
   };
 
   const handleSubscribeNewsletter = async (email: string) => {
@@ -3203,16 +3137,6 @@ export default function App() {
       newsletterPopupConfig: merged,
       ...(updatedPromosList ? { promoCodes: updatedPromosList } : {}),
     });
-    try {
-      await setDoc(
-        doc(db, 'settings', 'store_config'),
-        {
-          newsletterPopupConfig: merged,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch {}
   };
 
   const handleRefreshSeoMetadata = async (customKeywords?: string[]) => {
@@ -3240,31 +3164,47 @@ export default function App() {
     });
     applyDocumentSeoTags(seoPayload);
     await pushServerCatalogPatch({ seoConfig: nextSeo });
-    try {
-      await setDoc(
-        doc(db, 'settings', 'store_config'),
-        {
-          seoConfig: nextSeo,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch {}
   };
 
   const handleDeleteNewsletterSubscriber = async (id: string) => {
-    setNewsletterSubscribers((prev) => prev.filter((s) => s.id !== id));
+    const previousSubscribers = newsletterSubscribers;
+    setNewsletterSubscribers((prev) =>
+      prev.filter(
+        (s) => s.id !== id && s.email.toLowerCase() !== id.toLowerCase()
+      )
+    );
     try {
       const authHeaders = await getAdminAuthHeaders();
-      await fetch(`/api/newsletter/subscribers/${id}`, {
-        method: 'DELETE',
-        headers: authHeaders,
-      });
-    } catch (err) {
-      console.warn(
-        '[SAMO Newsletter] Failed to delete subscriber from R2:',
-        err
+      const res = await fetch(
+        `/api/newsletter/subscribers/${encodeURIComponent(id)}`,
+        {
+          method: 'DELETE',
+          headers: authHeaders,
+        }
       );
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          errData?.error ||
+            `Failed to delete subscriber from D1 (HTTP ${res.status}).`
+        );
+      }
+      const data = (await res.json().catch(() => null)) as {
+        subscribers?: NewsletterSubscriber[];
+      } | null;
+      if (data && Array.isArray(data.subscribers)) {
+        setNewsletterSubscribers(data.subscribers);
+      }
+    } catch (err) {
+      setNewsletterSubscribers(previousSubscribers);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Failed to delete subscriber from Cloudflare D1.';
+      notifyAdminSaveError(msg);
+      throw err;
     }
   };
 
@@ -3283,16 +3223,6 @@ export default function App() {
     await pushServerCatalogPatch({
       sizeGuideConfig: merged as unknown as Record<string, unknown>,
     });
-    try {
-      await setDoc(
-        doc(db, 'settings', 'store_config'),
-        {
-          sizeGuideConfig: merged,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch {}
   };
 
   const womenCategories = useMemo(
@@ -3563,6 +3493,26 @@ export default function App() {
   if (currentRoute === '/admin') {
     return (
       <React.Suspense fallback={<div className="min-h-screen bg-[#0E0E10]" />}>
+        {adminSaveError && (
+          <div
+            role="alert"
+            className="fixed top-4 right-4 z-[9999] max-w-md border border-red-500/80 bg-zinc-950 text-white px-4 py-3 shadow-2xl flex items-start justify-between gap-3"
+          >
+            <div className="text-xs leading-relaxed">
+              <div className="font-bold uppercase tracking-[0.14em] text-red-400 mb-0.5">
+                Cloudflare D1 Save Error
+              </div>
+              <div className="text-zinc-200">{adminSaveError}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAdminSaveError(null)}
+              className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 hover:text-white px-1.5 py-0.5 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         <AdminDashboard
           currentUser={currentUser}
           onGoogleSignIn={async () => {

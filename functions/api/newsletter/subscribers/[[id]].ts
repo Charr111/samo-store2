@@ -1,5 +1,6 @@
 import { getCorsHeaders, verifyFirebaseAdminRequest } from '../../_auth';
 import {
+  invalidateIsolateCatalogCache,
   readCatalogSnapshot,
   type D1DatabaseBinding,
   type Env,
@@ -148,20 +149,13 @@ export const onRequestDelete = async (context: {
     ).trim();
 
     if (targetId) {
-      const all = await readSubscribersFromD1(db);
-      const target = all.find(
-        (s) =>
-          s.id === targetId ||
-          String(s.email).toLowerCase() === targetId.toLowerCase()
-      );
-      if (target) {
-        await db
-          .prepare(
-            'DELETE FROM newsletter_subscribers WHERE LOWER(email) = ?;'
-          )
-          .bind(String(target.email).toLowerCase().trim())
-          .run();
-      }
+      await db
+        .prepare(
+          'DELETE FROM newsletter_subscribers WHERE id = ? OR LOWER(email) = ?;'
+        )
+        .bind(targetId, targetId.toLowerCase())
+        .run();
+      invalidateIsolateCatalogCache();
     }
 
     const subscribers = await readSubscribersFromD1(db);

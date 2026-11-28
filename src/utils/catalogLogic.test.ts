@@ -2725,6 +2725,12 @@ test('serializePublicCatalogState strips all PII, orders, preorders, subscribers
   assert.equal(publicPayload.showLowStockCount, false);
   assert.equal(publicPayload.codEnabled, true);
   assert.equal(publicPayload.autoAcceptOrders, true);
+
+  // Hidden product IDs and inactive category IDs are separated from deletedProductIds / deletedCategoryIds
+  assert.deepEqual(publicPayload.deletedProductIds, []);
+  assert.deepEqual(publicPayload.hiddenProductIds, ['hid-1']);
+  assert.deepEqual(publicPayload.deletedCategoryIds, []);
+  assert.deepEqual(publicPayload.inactiveCategoryIds, ['cat-inactive']);
 });
 
 test('isEmailInAdminAllowlist, isAllowedCorsOrigin, and validateAndBuildR2UploadObjectKey enforce strict security policies', () => {
@@ -2780,7 +2786,7 @@ test('isEmailInAdminAllowlist, isAllowedCorsOrigin, and validateAndBuildR2Upload
   }
 });
 
-test('executePromoValidation, executeCreateOrder, and executeCreatePreorder validate prices, promo limits, and stock server-side', async () => {
+test('executePromoValidation, executeCreateOrder, and executeCreatePreorder validate prices, promo limits, hidden products, SRP paymentMethod, and stock server-side', async () => {
   const testProduct: ProductItem = {
     id: 'prod-coat-1',
     name: 'BLACK CASHMERE COAT',
@@ -2803,8 +2809,15 @@ test('executePromoValidation, executeCreateOrder, and executeCreatePreorder vali
     featured: true,
   };
 
+  const hiddenSecretProduct: ProductItem = {
+    ...testProduct,
+    id: 'prod-hidden-99',
+    name: 'HIDDEN ARCHIVE COAT',
+    hiddenFromStore: true,
+  };
+
   let mutableState: Record<string, unknown> = {
-    products: [testProduct],
+    products: [testProduct, hiddenSecretProduct],
     categories: INITIAL_CATEGORIES,
     orders: [] as OrderItem[],
     preorders: [],
@@ -2842,7 +2855,7 @@ test('executePromoValidation, executeCreateOrder, and executeCreatePreorder vali
   );
   assert.equal(promoCheck1.valid, true);
 
-  // 2. Create order with SAMO10 promo code (even if client tries to spoof price, server recalculates $85 - 10% = $76.50 + $4 delivery = $80.50)
+  // 2. Create order with SAMO10 promo code
   const orderRes = await executeCreateOrder(
     {
       customerName: 'Maya',
@@ -2872,12 +2885,72 @@ test('executePromoValidation, executeCreateOrder, and executeCreatePreorder vali
   assert.equal(createdOrder.totalPrice, 82);
   assert.equal(createdOrder.status, 'accepted');
 
-  // Stock for size S was 1 -> now 0
+  // Returned products array in POST /api/orders response must exclude hiddenFromStore === true products
+  const returnedPublicProducts = orderRes.body.products as ProductItem[];
+  assert.equal(
+    returnedPublicProducts.some((p) => p.id === 'prod-hidden-99'),
+    false
+  );
+  // While D1 state keeps the hidden product intact
   const updatedProducts = mutableState.products as ProductItem[];
+  assert.equal(
+    updatedProducts.some((p) => p.id === 'prod-hidden-99'),
+    true
+  );
+
+  // Stock for size S was 1 -> now 0
   assert.equal(updatedProducts[0].sizeQuantities.S, 0);
   assert.equal(updatedProducts[0].quantity, 2);
 
-  // 3. Re-validating SAMO10 with the same email now fails because maxUsesPerEmail === 1
+  // 3. Ordering a hidden product (hiddenFromStore === true) is rejected with 400
+  const hiddenProdOrder = await executeCreateOrder(
+    {
+      customerName: 'Maya',
+      customerEmail: 'other@samoweave.com',
+      customerPhone: '+961 70 111 222',
+      shippingLocation: 'Beirut',
+      deliveryMethod: 'Cash on Delivery ($4 Delivery)',
+      orderedItems: [
+        {
+          productId: 'prod-hidden-99',
+          productName: 'HIDDEN ARCHIVE COAT',
+          selectedSize: 'M',
+          quantity: 1,
+        },
+      ],
+    },
+    memoryAdapter
+  );
+  assert.equal(hiddenProdOrder.status, 400);
+  assert.equal(hiddenProdOrder.body.ok, false);
+
+  // 4. Showroom Pickup with paymentMethod: 'SRP' preserves 'SRP' and paymentVerified: true
+  const srpOrder = await executeCreateOrder(
+    {
+      customerName: 'Nour',
+      customerEmail: 'nour@samoweave.com',
+      customerPhone: '+961 70 222 333',
+      shippingLocation: 'SAMO Showroom Pickup',
+      deliveryMethod: 'SAMO Showroom Pickup',
+      paymentMethod: 'SRP',
+      orderedItems: [
+        {
+          productId: 'prod-coat-1',
+          productName: 'BLACK CASHMERE COAT',
+          selectedSize: 'M',
+          quantity: 1,
+        },
+      ],
+    },
+    memoryAdapter
+  );
+  assert.equal(srpOrder.status, 200);
+  const createdSrpOrder = srpOrder.body.order as OrderItem;
+  assert.equal(createdSrpOrder.paymentMethod, 'SRP');
+  assert.equal(createdSrpOrder.paymentVerified, true);
+  assert.equal(createdSrpOrder.deliveryFee, 0);
+
+  // 5. Re-validating SAMO10 with the same email now fails because maxUsesPerEmail === 1
   const promoCheck2 = executePromoValidation(
     {
       code: 'SAMO10',
@@ -2887,7 +2960,7 @@ test('executePromoValidation, executeCreateOrder, and executeCreatePreorder vali
   );
   assert.equal(promoCheck2.valid, false);
 
-  // 4. Attempting to buy size S again fails out-of-stock check server-side
+  // 6. Attempting to buy size S again fails out-of-stock check server-side
   const outOfStockOrder = await executeCreateOrder(
     {
       customerName: 'Maya',
@@ -2909,7 +2982,7 @@ test('executePromoValidation, executeCreateOrder, and executeCreatePreorder vali
   assert.equal(outOfStockOrder.status, 400);
   assert.equal(outOfStockOrder.body.ok, false);
 
-  // 5. Server-side preorder validation and creation
+  // 7. Server-side preorder validation and creation
   const preorderRes = await executeCreatePreorder(
     {
       productId: 'prod-coat-1',
@@ -2926,6 +2999,7 @@ test('executePromoValidation, executeCreateOrder, and executeCreatePreorder vali
   assert.equal(createdPreorder.selectedSize, 'S');
   assert.equal((mutableState.preorders as unknown[]).length, 1);
 });
+
 
 
 

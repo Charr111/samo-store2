@@ -259,6 +259,8 @@ export async function initD1Schema(): Promise<void> {
     `CREATE TABLE IF NOT EXISTS categories (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
+      slug TEXT,
+      description TEXT,
       department TEXT NOT NULL,
       display_order REAL NOT NULL DEFAULT 0,
       hidden_from_nav INTEGER NOT NULL DEFAULT 0,
@@ -327,6 +329,12 @@ export async function initD1Schema(): Promise<void> {
       client_name TEXT NOT NULL,
       client_email TEXT,
       client_phone TEXT,
+      selected_size TEXT,
+      selected_color TEXT,
+      customer_contact TEXT,
+      product_image TEXT,
+      department TEXT,
+      category TEXT,
       status TEXT NOT NULL DEFAULT 'pending',
       created_at TEXT NOT NULL
     );`,
@@ -342,7 +350,7 @@ export async function initD1Schema(): Promise<void> {
     `CREATE TABLE IF NOT EXISTS promo_codes (
       id TEXT PRIMARY KEY,
       code TEXT NOT NULL UNIQUE,
-      discount_type TEXT NOT NULL DEFAULT 'percent',
+      discount_type TEXT NOT NULL DEFAULT 'percentage',
       discount_value REAL NOT NULL,
       min_order_amount REAL DEFAULT 0,
       max_uses_per_email INTEGER DEFAULT 0,
@@ -352,9 +360,11 @@ export async function initD1Schema(): Promise<void> {
 
     `CREATE TABLE IF NOT EXISTS admins (
       email TEXT PRIMARY KEY,
+      id TEXT,
       role TEXT NOT NULL DEFAULT 'admin',
       added_at TEXT,
-      added_by TEXT
+      added_by TEXT,
+      created_at TEXT
     );`,
 
     `CREATE TABLE IF NOT EXISTS settings (
@@ -367,24 +377,27 @@ export async function initD1Schema(): Promise<void> {
   for (const stmt of schemaStatements) {
     await d1Query(stmt);
   }
-  try {
-    await d1Query('ALTER TABLE products ADD COLUMN garment_code TEXT;');
-  } catch {
-    // Column already exists
-  }
-  try {
-    await d1Query(
-      'ALTER TABLE products ADD COLUMN hidden_from_store INTEGER NOT NULL DEFAULT 0;'
-    );
-  } catch {
-    // Column already exists
-  }
-  try {
-    await d1Query(
-      'ALTER TABLE promo_codes ADD COLUMN max_uses_per_email INTEGER DEFAULT 0;'
-    );
-  } catch {
-    // Column already exists
+  const additiveMigrations = [
+    'ALTER TABLE products ADD COLUMN garment_code TEXT;',
+    'ALTER TABLE products ADD COLUMN hidden_from_store INTEGER NOT NULL DEFAULT 0;',
+    'ALTER TABLE promo_codes ADD COLUMN max_uses_per_email INTEGER DEFAULT 0;',
+    'ALTER TABLE categories ADD COLUMN slug TEXT;',
+    'ALTER TABLE categories ADD COLUMN description TEXT;',
+    'ALTER TABLE preorders ADD COLUMN selected_size TEXT;',
+    'ALTER TABLE preorders ADD COLUMN selected_color TEXT;',
+    'ALTER TABLE preorders ADD COLUMN customer_contact TEXT;',
+    'ALTER TABLE preorders ADD COLUMN product_image TEXT;',
+    'ALTER TABLE preorders ADD COLUMN department TEXT;',
+    'ALTER TABLE preorders ADD COLUMN category TEXT;',
+    'ALTER TABLE admins ADD COLUMN id TEXT;',
+    'ALTER TABLE admins ADD COLUMN created_at TEXT;',
+  ];
+  for (const alterSql of additiveMigrations) {
+    try {
+      await d1Query(alterSql);
+    } catch {
+      // Column already exists
+    }
   }
 }
 
@@ -524,9 +537,15 @@ export async function readD1CatalogState(): Promise<PersistedCatalogState | null
     const categories = categoriesRes.results.map((c) => ({
       id: c.id,
       name: c.name,
+      ...(typeof c.slug === 'string' && c.slug.trim()
+        ? { slug: c.slug.trim() }
+        : {}),
+      ...(typeof c.description === 'string' && c.description.trim()
+        ? { description: c.description }
+        : {}),
       department: c.department,
       sortOrder:
-        typeof c.display_order === 'number' && c.display_order > 0
+        typeof c.display_order === 'number' && Number.isFinite(c.display_order)
           ? c.display_order
           : undefined,
       displayOrder: c.display_order ?? 0,
@@ -601,22 +620,32 @@ export async function readD1CatalogState(): Promise<PersistedCatalogState | null
           ? safeParseJson<Record<string, any> | null>(pr.client_email, null)
           : null;
       const contactVal =
+        pr.customer_contact ||
         pr.client_name ||
         pr.client_phone ||
         (parsedEmailMeta ? parsedEmailMeta.clientEmail : pr.client_email) ||
         '';
+      const resolvedSize = pr.selected_size || pr.size || '';
+      const resolvedColor = pr.selected_color || pr.color_name || undefined;
+      const resolvedImage =
+        pr.product_image || parsedEmailMeta?.productImage || '';
+      const resolvedDept =
+        (pr.department || parsedEmailMeta?.department) === 'kids'
+          ? 'kids'
+          : 'women';
+      const resolvedCategory =
+        pr.category || parsedEmailMeta?.category || '';
       return {
         id: pr.id,
         productId: pr.product_id || '',
         productName: pr.product_name || '',
-        productImage: parsedEmailMeta?.productImage || '',
-        department:
-          parsedEmailMeta?.department === 'kids' ? 'kids' : 'women',
-        category: parsedEmailMeta?.category || '',
-        selectedSize: pr.size || '',
-        size: pr.size || '',
-        ...(pr.color_name
-          ? { selectedColor: pr.color_name, colorName: pr.color_name }
+        productImage: resolvedImage,
+        department: resolvedDept,
+        category: resolvedCategory,
+        selectedSize: resolvedSize,
+        size: resolvedSize,
+        ...(resolvedColor
+          ? { selectedColor: resolvedColor, colorName: resolvedColor }
           : {}),
         customerContact: contactVal,
         clientName: pr.client_name || contactVal,
@@ -642,7 +671,7 @@ export async function readD1CatalogState(): Promise<PersistedCatalogState | null
     const promoCodes = promoRes.results.map((pc) => ({
       id: pc.id,
       code: pc.code,
-      discountType: pc.discount_type,
+      discountType: pc.discount_type === 'fixed' ? 'fixed' : 'percentage',
       discountValue: pc.discount_value,
       minOrderAmount: pc.min_order_amount ?? 0,
       maxUsesPerEmail:
@@ -656,10 +685,12 @@ export async function readD1CatalogState(): Promise<PersistedCatalogState | null
 
     // Parse admins
     const admins = adminsRes.results.map((a) => ({
+      id: a.id || a.email,
       email: a.email,
-      role: a.role,
-      addedAt: a.added_at,
-      addedBy: a.added_by,
+      role: a.role || 'admin',
+      addedAt: a.added_at || a.created_at,
+      createdAt: a.created_at || a.added_at || new Date().toISOString(),
+      addedBy: a.added_by || 'Super Admin',
     }));
 
     // Parse settings
@@ -820,10 +851,12 @@ export async function upsertD1Product(p: any): Promise<void> {
  */
 export async function upsertD1Category(c: any): Promise<void> {
   const sql = `INSERT INTO categories (
-    id, name, department, display_order, hidden_from_nav, size_guides, created_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    id, name, slug, description, department, display_order, hidden_from_nav, size_guides, created_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(id) DO UPDATE SET
     name=excluded.name,
+    slug=excluded.slug,
+    description=excluded.description,
     department=excluded.department,
     display_order=excluded.display_order,
     hidden_from_nav=excluded.hidden_from_nav,
@@ -838,6 +871,8 @@ export async function upsertD1Category(c: any): Promise<void> {
   const params = [
     c.id,
     c.name || '',
+    c.slug || null,
+    c.description ?? null,
     c.department || 'women',
     dispOrder,
     isHidden ? 1 : 0,
@@ -910,19 +945,30 @@ export async function upsertD1Order(o: any): Promise<void> {
  */
 export async function upsertD1Preorder(pr: any): Promise<void> {
   const sql = `INSERT INTO preorders (
-    id, product_id, product_name, size, color_name, client_name, client_email, client_phone, status, created_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    id, product_id, product_name, size, color_name, client_name, client_email, client_phone,
+    selected_size, selected_color, customer_contact, product_image, department, category,
+    status, created_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(id) DO UPDATE SET
-    status=excluded.status;`;
+    status=excluded.status,
+    selected_size=excluded.selected_size,
+    selected_color=excluded.selected_color,
+    customer_contact=excluded.customer_contact,
+    product_image=excluded.product_image,
+    department=excluded.department,
+    category=excluded.category;`;
 
   const resolvedSize = pr.selectedSize || pr.size || '';
   const resolvedColor = pr.selectedColor || pr.colorName || null;
   const resolvedContact = pr.customerContact || pr.clientName || '';
+  const resolvedImage = pr.productImage || '';
+  const resolvedDept = pr.department === 'kids' ? 'kids' : 'women';
+  const resolvedCategory = pr.category || '';
   const metaEnvelope = JSON.stringify({
     _samoPreMeta: 1,
-    productImage: pr.productImage || '',
-    department: pr.department === 'kids' ? 'kids' : 'women',
-    category: pr.category || '',
+    productImage: resolvedImage,
+    department: resolvedDept,
+    category: resolvedCategory,
     clientEmail: pr.clientEmail || '',
   });
 
@@ -932,9 +978,15 @@ export async function upsertD1Preorder(pr: any): Promise<void> {
     pr.productName || '',
     resolvedSize,
     resolvedColor,
-    resolvedContact,
+    resolvedContact || 'Client',
     metaEnvelope,
     pr.clientPhone || resolvedContact,
+    resolvedSize,
+    resolvedColor,
+    resolvedContact,
+    resolvedImage,
+    resolvedDept,
+    resolvedCategory,
     pr.status || 'pending',
     pr.createdAt || new Date().toISOString(),
   ];
@@ -967,12 +1019,14 @@ export async function upsertD1NewsletterSubscriber(
 }
 
 /**
- * Delete a newsletter subscriber from D1 SQL.
+ * Delete a newsletter subscriber from D1 SQL by id or email.
  */
-export async function deleteD1NewsletterSubscriber(email: string): Promise<void> {
-  await d1Query('DELETE FROM newsletter_subscribers WHERE LOWER(email) = ?;', [
-    email.toLowerCase().trim(),
-  ]);
+export async function deleteD1NewsletterSubscriber(idOrEmail: string): Promise<void> {
+  const clean = idOrEmail.trim();
+  await d1Query(
+    'DELETE FROM newsletter_subscribers WHERE id = ? OR LOWER(email) = ?;',
+    [clean, clean.toLowerCase()]
+  );
 }
 
 /**
@@ -1011,7 +1065,8 @@ export async function upsertD1Setting(key: string, value: unknown): Promise<void
  * Applies a full or partial catalog patch into Cloudflare D1 SQL.
  */
 export async function writeD1CatalogPatch(
-  patch: Partial<PersistedCatalogState>
+  patch: Partial<PersistedCatalogState>,
+  current?: PersistedCatalogState | null
 ): Promise<void> {
   if (!hasD1Config()) return;
   // 1. Products
@@ -1069,44 +1124,78 @@ export async function writeD1CatalogPatch(
 
   // 6. Preorders
   if (Array.isArray(patch.preorders)) {
+    const incomingPreIds = new Set<string>();
     for (const pre of patch.preorders as any[]) {
       if (pre && pre.id) {
+        incomingPreIds.add(pre.id);
         await upsertD1Preorder(pre);
+      }
+    }
+    const existingPreorders = Array.isArray(current?.preorders)
+      ? (current!.preorders as any[])
+      : [];
+    for (const oldPre of existingPreorders) {
+      if (oldPre && oldPre.id && !incomingPreIds.has(oldPre.id)) {
+        await d1Query('DELETE FROM preorders WHERE id = ?;', [oldPre.id]);
       }
     }
   }
 
   // 6B. Admins
   if (Array.isArray(patch.admins)) {
+    const incomingAdminEmails = new Set<string>();
     for (const adm of patch.admins as any[]) {
       const email =
         typeof adm?.email === 'string' ? adm.email.trim().toLowerCase() : '';
       if (!email || email === 'charbelkorab11123@gmail.com') continue;
+      incomingAdminEmails.add(email);
+      const createdAtVal =
+        adm.createdAt || adm.addedAt || new Date().toISOString();
       await d1Query(
-        `INSERT INTO admins (email, role, added_at, added_by)
-         VALUES (?, ?, ?, ?)
+        `INSERT INTO admins (id, email, role, added_at, added_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(email) DO UPDATE SET
+           id=excluded.id,
            role=excluded.role,
-           added_by=excluded.added_by;`,
+           added_by=excluded.added_by,
+           created_at=excluded.created_at;`,
         [
+          adm.id || email,
           email,
           adm.role || 'admin',
-          adm.createdAt || adm.addedAt || new Date().toISOString(),
+          createdAtVal,
           adm.addedBy || 'Super Admin',
+          createdAtVal,
         ]
       );
+    }
+    const existingAdmins = Array.isArray(current?.admins)
+      ? (current!.admins as any[])
+      : [];
+    for (const oldAdm of existingAdmins) {
+      const oldEmail =
+        typeof oldAdm?.email === 'string'
+          ? oldAdm.email.trim().toLowerCase()
+          : '';
+      if (oldEmail && !incomingAdminEmails.has(oldEmail)) {
+        await d1Query('DELETE FROM admins WHERE LOWER(email) = ?;', [oldEmail]);
+      }
     }
   }
 
   // 7. Promo Codes
   if (Array.isArray(patch.promoCodes)) {
+    const incomingPromoCodesUpper = new Set<string>();
     for (const pc of patch.promoCodes as any[]) {
       if (pc && pc.code) {
+        const codeUpper = String(pc.code).trim().toUpperCase();
+        incomingPromoCodesUpper.add(codeUpper);
         const isAct = pc.active !== undefined ? pc.active : pc.isActive;
         const maxUses = Math.max(
           0,
           Math.floor(Number(pc.maxUsesPerEmail) || 0)
         );
+        const normType = pc.discountType === 'fixed' ? 'fixed' : 'percentage';
         await d1Query(
           `INSERT INTO promo_codes (id, code, discount_type, discount_value, min_order_amount, max_uses_per_email, is_active, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -1118,8 +1207,8 @@ export async function writeD1CatalogPatch(
              is_active=excluded.is_active;`,
           [
             pc.id || `promo_${Date.now()}`,
-            pc.code,
-            pc.discountType || 'percent',
+            codeUpper,
+            normType,
             pc.discountValue ?? 0,
             pc.minOrderAmount ?? 0,
             maxUses,
@@ -1127,6 +1216,18 @@ export async function writeD1CatalogPatch(
             pc.createdAt || new Date().toISOString(),
           ]
         );
+      }
+    }
+    const existingPromoCodes = Array.isArray(current?.promoCodes)
+      ? (current!.promoCodes as any[])
+      : [];
+    for (const oldPc of existingPromoCodes) {
+      const oldCodeUpper =
+        typeof oldPc?.code === 'string' ? oldPc.code.trim().toUpperCase() : '';
+      if (oldCodeUpper && !incomingPromoCodesUpper.has(oldCodeUpper)) {
+        await d1Query('DELETE FROM promo_codes WHERE UPPER(code) = ?;', [
+          oldCodeUpper,
+        ]);
       }
     }
   }
