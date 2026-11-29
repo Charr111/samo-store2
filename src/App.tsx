@@ -4648,7 +4648,7 @@ export default function App() {
                         {/* Full-Width Mid-Category Editorial Image Banner (Managed in /admin) */}
                         <div
                           data-testid="category-infeed-banner"
-                          className="col-span-2 lg:col-span-4 my-2 relative w-full h-[38vh] sm:h-[46vh] min-h-[260px] max-h-[480px] bg-zinc-950 overflow-hidden border-y border-zinc-950"
+                          className="col-span-2 lg:col-span-4 my-2 relative w-full h-[40.5vh] min-h-[276px] sm:h-[49vh] lg:h-[51.5vh] lg:min-h-[340px] lg:max-h-[538px] bg-zinc-950 overflow-hidden border-y border-zinc-950"
                         >
                           <div className="h-full w-full opacity-90">
                             <ProductImage
@@ -4660,7 +4660,7 @@ export default function App() {
                               }
                               category={activeCategoryBanner.categoryName}
                               styleType="Fine Leather"
-                              className="h-full w-full object-cover"
+                              className="h-full w-full object-cover object-center"
                             />
                           </div>
                           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent" />
@@ -4885,8 +4885,8 @@ export default function App() {
       <footer className="bg-[#D4D4D4] text-zinc-950 border-t border-zinc-950 text-xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-400 border-b border-zinc-400">
           {/* Col 1: Newsletter */}
-          <div className="p-6 space-y-3">
-            <div className="font-display font-bold uppercase tracking-[0.14em]">
+          <div className="p-6 space-y-2">
+            <div className="font-display font-bold uppercase tracking-[0.14em] mb-2">
               SAMO Newsletter
             </div>
             {newsletterSubscribed ? (
@@ -4901,7 +4901,7 @@ export default function App() {
                     handleSubscribeNewsletter(newsletterEmail);
                   }
                 }}
-                className="space-y-2"
+                className="space-y-2.5"
               >
                 <input
                   type="email"
@@ -4909,13 +4909,13 @@ export default function App() {
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Enter client email..."
-                  className="w-full px-2.5 py-1.5 text-[16px] sm:text-[11px] placeholder:text-[11px] bg-white border border-zinc-500 focus:outline-none"
+                  className="w-full max-w-sm lg:max-w-none h-10 sm:h-9 px-3.5 rounded-[6px] text-[16px] sm:text-[11px] placeholder:text-[11px] placeholder:text-zinc-500 bg-white/95 focus:bg-white text-zinc-950 border border-zinc-400/90 focus:border-zinc-950 focus:outline-none transition-colors"
                 />
                 <button
                   type="submit"
-                  className="underline text-[11px] font-bold uppercase tracking-wider cursor-pointer"
+                  className="inline-block mt-1 pb-0.5 border-b border-zinc-950 text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-950 hover:opacity-70 transition-opacity cursor-pointer"
                 >
-                  Subscribe to our newsletter
+                  Subscribe
                 </button>
               </form>
             )}
