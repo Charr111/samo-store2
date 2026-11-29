@@ -4652,7 +4652,7 @@ export default function App() {
                         {/* Full-Width Mid-Category Editorial Image/Video Banner (Managed in /admin) */}
                         <div
                           data-testid="category-infeed-banner"
-                          className="col-span-2 lg:col-span-4 my-2 relative w-full h-[40.5vh] min-h-[276px] sm:h-[49vh] lg:h-[57vh] lg:min-h-[375px] lg:max-h-[592px] bg-zinc-950 overflow-hidden border-y border-zinc-950"
+                          className="col-span-2 lg:col-span-4 my-2 relative w-full h-[40.5vh] min-h-[276px] sm:h-[56vh] lg:h-[72vh] lg:min-h-[500px] lg:max-h-[760px] bg-zinc-950 overflow-hidden border-y border-zinc-950"
                         >
                           <div className="h-full w-full opacity-90">
                             <CategoryBannerMedia
