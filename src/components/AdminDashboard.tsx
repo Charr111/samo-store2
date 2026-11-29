@@ -114,6 +114,7 @@ import {
 import { ProductImage } from './ProductImage';
 import { CategoryBannerMedia } from './CategoryBannerMedia';
 import { CategoryBannerVideoControls } from './CategoryBannerVideoControls';
+import { AdminConfirmModal } from './AdminConfirmModal';
 import {
   compressAndUploadEmailBannerJpg,
   deleteMediaFromR2,
@@ -733,6 +734,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [videoPendingDelete, setVideoPendingDelete] = useState<{
     label: string;
     description: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [adminConfirmAction, setAdminConfirmAction] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
     onConfirm: () => Promise<void> | void;
   } | null>(null);
 
@@ -4136,7 +4143,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   return (
-    <div className="samo-admin-root samo-admin-dark min-h-screen bg-[#0E0E10] text-zinc-100 flex flex-col lg:flex-row pb-20 lg:pb-0 transition-colors duration-200">
+    <div className="samo-admin-root samo-admin-dark min-h-screen bg-[#0E0E10] text-zinc-100 flex flex-col lg:flex-row pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0 transition-colors duration-200">
       {/* MOBILE SLIDE-OVER SIDEBAR DRAWER BACKDROP */}
       {mobileSidebarOpen && (
         <div
@@ -8125,20 +8132,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          updateCategoryBanner(
-                                            bKey,
-                                            'women',
-                                            cat.name,
-                                            (prev) => ({
-                                              ...prev,
-                                              imageUrl: '',
-                                              desktopImageUrl: '',
-                                              videoUrl: '',
-                                              desktopVideoUrl: '',
-                                              enabled: false,
-                                            }),
-                                            `Removed banner from ${cat.name} — no banner will appear in this category`
-                                          )
+                                          setAdminConfirmAction({
+                                            title: 'Are you sure you want to delete this banner?',
+                                            description: `This will remove the ${cat.name} in-feed banner and permanently delete its uploaded media from storage.`,
+                                            confirmLabel: 'Yes, Delete Banner',
+                                            onConfirm: () =>
+                                              updateCategoryBanner(
+                                                bKey,
+                                                'women',
+                                                cat.name,
+                                                (prev) => ({
+                                                  ...prev,
+                                                  imageUrl: '',
+                                                  desktopImageUrl: '',
+                                                  videoUrl: '',
+                                                  desktopVideoUrl: '',
+                                                  enabled: false,
+                                                }),
+                                                `Removed banner from ${cat.name} — no banner will appear in this category`
+                                              ),
+                                          })
                                         }
                                         className="px-2.5 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
                                       >
@@ -8583,20 +8596,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        updateCategoryBanner(
-                                          bKey,
-                                          'collection',
-                                          catDisplayName,
-                                          (prev) => ({
-                                            ...prev,
-                                            imageUrl: '',
-                                            desktopImageUrl: '',
-                                            videoUrl: '',
-                                            desktopVideoUrl: '',
-                                            enabled: false,
-                                          }),
-                                          `Removed banner from ${catDisplayName} — no banner will appear in this category`
-                                        )
+                                        setAdminConfirmAction({
+                                          title: 'Are you sure you want to delete this banner?',
+                                          description: `This will remove the ${catDisplayName} in-feed banner and permanently delete its uploaded media from storage.`,
+                                          confirmLabel: 'Yes, Delete Banner',
+                                          onConfirm: () =>
+                                            updateCategoryBanner(
+                                              bKey,
+                                              'collection',
+                                              catDisplayName,
+                                              (prev) => ({
+                                                ...prev,
+                                                imageUrl: '',
+                                                desktopImageUrl: '',
+                                                videoUrl: '',
+                                                desktopVideoUrl: '',
+                                                enabled: false,
+                                              }),
+                                              `Removed banner from ${catDisplayName} — no banner will appear in this category`
+                                            ),
+                                        })
                                       }
                                       className="px-2.5 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
                                     >
@@ -9043,20 +9062,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        updateCategoryBanner(
-                                          bKey,
-                                          'collection',
-                                          catDisplayName,
-                                          (prev) => ({
-                                            ...prev,
-                                            imageUrl: '',
-                                            desktopImageUrl: '',
-                                            videoUrl: '',
-                                            desktopVideoUrl: '',
-                                            enabled: false,
-                                          }),
-                                          `Removed banner from ${catDisplayName} — no banner will appear in this category`
-                                        )
+                                        setAdminConfirmAction({
+                                          title: 'Are you sure you want to delete this banner?',
+                                          description: `This will remove the ${catDisplayName} in-feed banner and permanently delete its uploaded media from storage.`,
+                                          confirmLabel: 'Yes, Delete Banner',
+                                          onConfirm: () =>
+                                            updateCategoryBanner(
+                                              bKey,
+                                              'collection',
+                                              catDisplayName,
+                                              (prev) => ({
+                                                ...prev,
+                                                imageUrl: '',
+                                                desktopImageUrl: '',
+                                                videoUrl: '',
+                                                desktopVideoUrl: '',
+                                                enabled: false,
+                                              }),
+                                              `Removed banner from ${catDisplayName} — no banner will appear in this category`
+                                            ),
+                                        })
                                       }
                                       className="px-2.5 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
                                     >
@@ -9776,20 +9801,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          updateCategoryBanner(
-                                            bKey,
-                                            'kids',
-                                            cat.name,
-                                            (prev) => ({
-                                              ...prev,
-                                              imageUrl: '',
-                                              desktopImageUrl: '',
-                                              videoUrl: '',
-                                              desktopVideoUrl: '',
-                                              enabled: false,
-                                            }),
-                                            `Removed banner from ${cat.name} — no banner will appear in this category`
-                                          )
+                                          setAdminConfirmAction({
+                                            title: 'Are you sure you want to delete this banner?',
+                                            description: `This will remove the ${cat.name} in-feed banner and permanently delete its uploaded media from storage.`,
+                                            confirmLabel: 'Yes, Delete Banner',
+                                            onConfirm: () =>
+                                              updateCategoryBanner(
+                                                bKey,
+                                                'kids',
+                                                cat.name,
+                                                (prev) => ({
+                                                  ...prev,
+                                                  imageUrl: '',
+                                                  desktopImageUrl: '',
+                                                  videoUrl: '',
+                                                  desktopVideoUrl: '',
+                                                  enabled: false,
+                                                }),
+                                                `Removed banner from ${cat.name} — no banner will appear in this category`
+                                              ),
+                                          })
                                         }
                                         className="px-2.5 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
                                       >
@@ -10234,20 +10265,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        updateCategoryBanner(
-                                          bKey,
-                                          'collection',
-                                          catDisplayName,
-                                          (prev) => ({
-                                            ...prev,
-                                            imageUrl: '',
-                                            desktopImageUrl: '',
-                                            videoUrl: '',
-                                            desktopVideoUrl: '',
-                                            enabled: false,
-                                          }),
-                                          `Removed banner from ${catDisplayName} — no banner will appear in this category`
-                                        )
+                                        setAdminConfirmAction({
+                                          title: 'Are you sure you want to delete this banner?',
+                                          description: `This will remove the ${catDisplayName} in-feed banner and permanently delete its uploaded media from storage.`,
+                                          confirmLabel: 'Yes, Delete Banner',
+                                          onConfirm: () =>
+                                            updateCategoryBanner(
+                                              bKey,
+                                              'collection',
+                                              catDisplayName,
+                                              (prev) => ({
+                                                ...prev,
+                                                imageUrl: '',
+                                                desktopImageUrl: '',
+                                                videoUrl: '',
+                                                desktopVideoUrl: '',
+                                                enabled: false,
+                                              }),
+                                              `Removed banner from ${catDisplayName} — no banner will appear in this category`
+                                            ),
+                                        })
                                       }
                                       className="px-2.5 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
                                     >
@@ -10944,7 +10981,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => onDeletePreorder(pre.id)}
+                          onClick={() =>
+                            setAdminConfirmAction({
+                              title: 'Are you sure you want to delete this preorder?',
+                              description: `You are about to remove the preorder request for "${pre.productName}" (${pre.customerContact}).`,
+                              confirmLabel: 'Yes, Delete Preorder',
+                              onConfirm: () => onDeletePreorder(pre.id),
+                            })
+                          }
                           aria-label={`Delete preorder for ${pre.productName}`}
                           className="p-2 rounded-xl text-zinc-400 hover:text-red-400 border border-zinc-800 cursor-pointer"
                         >
@@ -11508,7 +11552,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                               type="button"
                               onClick={() =>
-                                onDeleteNewsletterSubscriber(sub.id)
+                                setAdminConfirmAction({
+                                  title: 'Are you sure you want to remove this subscriber?',
+                                  description: `You are about to permanently remove ${sub.email} from the SAMO Newsletter directory.`,
+                                  confirmLabel: 'Yes, Remove Subscriber',
+                                  onConfirm: () =>
+                                    onDeleteNewsletterSubscriber(sub.id),
+                                })
                               }
                               aria-label={`Delete subscriber ${sub.email}`}
                               title="Remove subscriber"
@@ -11866,7 +11916,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => onRemoveAdminByEmail(adm.email)}
+                              onClick={() =>
+                                setAdminConfirmAction({
+                                  title: 'Are you sure you want to remove this admin?',
+                                  description: `You are about to revoke Admin Dashboard access for ${adm.email}.`,
+                                  confirmLabel: 'Yes, Remove Admin',
+                                  onConfirm: () =>
+                                    onRemoveAdminByEmail(adm.email),
+                                })
+                              }
                               aria-label={`Remove admin ${adm.email}`}
                               className="p-2 rounded-lg text-zinc-400 hover:text-red-400 border border-zinc-800 cursor-pointer"
                             >
@@ -12332,7 +12390,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* MOBILE BOTTOM NAVIGATION BAR (Optimized for iPhone & Android Thumb Reach) */}
       <nav
         aria-label="Mobile Admin Bottom Bar"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#141417]/95 backdrop-blur-md border-t border-zinc-800 grid grid-cols-5 h-16 px-1"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#141417]/95 backdrop-blur-md border-t border-zinc-800 grid grid-cols-5 min-h-[4rem] pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] px-1"
       >
         {(
           [
@@ -12573,6 +12631,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* =========================================================================
+          POP-UP MODAL 1B-GENERIC: REUSABLE ADMIN DESTRUCTIVE CONFIRMATION MODAL
+         ========================================================================= */}
+      <AdminConfirmModal
+        isOpen={Boolean(adminConfirmAction)}
+        title={adminConfirmAction?.title || ''}
+        description={adminConfirmAction?.description || ''}
+        confirmLabel={adminConfirmAction?.confirmLabel || 'Yes, Delete'}
+        onCancel={() => setAdminConfirmAction(null)}
+        onConfirm={async () => {
+          if (!adminConfirmAction) return;
+          const fn = adminConfirmAction.onConfirm;
+          setAdminConfirmAction(null);
+          await fn();
+        }}
+      />
 
       {/* =========================================================================
           POP-UP MODAL 1C: DELETE MATERIAL CONFIRMATION ("Are you sure?")

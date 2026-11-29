@@ -215,3 +215,12 @@
   }
 }
 
+@media (max-width: 639px) {
+  .samo-admin-root input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),
+  .samo-admin-root select,
+  .samo-admin-root textarea {
+    font-size: 16px;
+  }
+}
+
+
