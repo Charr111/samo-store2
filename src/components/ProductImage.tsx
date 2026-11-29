@@ -38,12 +38,40 @@ export const ProductImage: React.FC<ProductImageProps> = ({
 
   const imgRef = useRef<HTMLImageElement | null>(null);
   const retriedRef = useRef<boolean>(false);
+  const activeMediaKeyRef = useRef<string>(
+    `${normalizedSrc}::${normalizedDesktopSrc}`
+  );
+  activeMediaKeyRef.current = `${normalizedSrc}::${normalizedDesktopSrc}`;
+
   const [loaded, setLoaded] = useState<boolean>(() =>
     Boolean(normalizedSrc && normalizedSrc.startsWith('studio://'))
   );
   const [failed, setFailed] = useState<boolean>(false);
 
+  const handleImageReady = React.useCallback(
+    (imgEl: HTMLImageElement | null, expectedKey: string) => {
+      if (!imgEl) return;
+      if (typeof imgEl.decode === 'function') {
+        imgEl
+          .decode()
+          .catch(() => {})
+          .finally(() => {
+            if (activeMediaKeyRef.current === expectedKey) {
+              setLoaded(true);
+              setFailed(false);
+            }
+          });
+      } else if (activeMediaKeyRef.current === expectedKey) {
+        setLoaded(true);
+        setFailed(false);
+      }
+    },
+    []
+  );
+
   React.useEffect(() => {
+    const expectedKey = `${normalizedSrc}::${normalizedDesktopSrc}`;
+    activeMediaKeyRef.current = expectedKey;
     retriedRef.current = false;
     setFailed(false);
     if (!normalizedSrc || normalizedSrc.startsWith('studio://')) {
@@ -55,12 +83,11 @@ export const ProductImage: React.FC<ProductImageProps> = ({
       imgRef.current.complete &&
       imgRef.current.naturalWidth > 0
     ) {
-      setLoaded(true);
-      setFailed(false);
+      handleImageReady(imgRef.current, expectedKey);
     } else {
       setLoaded(false);
     }
-  }, [normalizedSrc, normalizedDesktopSrc]);
+  }, [normalizedSrc, normalizedDesktopSrc, handleImageReady]);
 
   const seoAltText = buildProductImageSeoAlt({
     alt,
@@ -84,7 +111,8 @@ export const ProductImage: React.FC<ProductImageProps> = ({
           src="https://images.samoweave.com/logo/samo-weave-logo.png"
           alt=""
           aria-hidden="true"
-          decoding="async"
+          loading="eager"
+          decoding="sync"
           className={placeholderLogoClass}
         />
       </div>
@@ -95,43 +123,43 @@ export const ProductImage: React.FC<ProductImageProps> = ({
   const variantKey = (normalizedSrc || alt || category).toLowerCase();
   const isProfile = variantKey.includes('profile');
   const isDetail = variantKey.includes('detail');
+  const mediaKey = `${normalizedSrc}::${normalizedDesktopSrc}`;
 
   if (!isStudioUri) {
     return (
       <div className={`relative overflow-hidden bg-[#F3F3F4] ${className}`}>
-        {!loaded && (
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 flex items-center justify-center pointer-events-none select-none"
-          >
-            <img
-              src="https://images.samoweave.com/logo/samo-weave-logo.png"
-              alt=""
-              decoding="async"
-              className={placeholderLogoClass}
-            />
-          </div>
-        )}
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 z-0 flex items-center justify-center pointer-events-none select-none transition-opacity duration-300 ease-out ${
+            loaded ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <img
+            src="https://images.samoweave.com/logo/samo-weave-logo.png"
+            alt=""
+            loading="eager"
+            decoding="sync"
+            className={placeholderLogoClass}
+          />
+        </div>
         {hasSeparateDesktopExternal ? (
           <picture className="relative z-10 block h-full w-full">
             <source media="(min-width: 1024px)" srcSet={normalizedDesktopSrc} />
             <img
               ref={(el) => {
                 imgRef.current = el;
-                if (el && el.complete && el.naturalWidth > 0) {
-                  if (!loaded) setLoaded(true);
-                  if (failed) setFailed(false);
+                if (el && el.complete && el.naturalWidth > 0 && !loaded) {
+                  handleImageReady(el, mediaKey);
                 }
               }}
-              key={`${normalizedSrc}::${normalizedDesktopSrc}`}
+              key={mediaKey}
               src={normalizedSrc}
               alt={seoAltText}
               loading={eager ? 'eager' : 'lazy'}
               decoding="async"
               referrerPolicy="no-referrer"
-              onLoad={() => {
-                setLoaded(true);
-                setFailed(false);
+              onLoad={(e) => {
+                handleImageReady(e.currentTarget, mediaKey);
               }}
               onError={() => {
                 if (
@@ -139,8 +167,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
                   imgRef.current.complete &&
                   imgRef.current.naturalWidth > 0
                 ) {
-                  setLoaded(true);
-                  setFailed(false);
+                  handleImageReady(imgRef.current, mediaKey);
                   return;
                 }
                 if (!retriedRef.current && imgRef.current) {
@@ -160,9 +187,8 @@ export const ProductImage: React.FC<ProductImageProps> = ({
           <img
             ref={(el) => {
               imgRef.current = el;
-              if (el && el.complete && el.naturalWidth > 0) {
-                if (!loaded) setLoaded(true);
-                if (failed) setFailed(false);
+              if (el && el.complete && el.naturalWidth > 0 && !loaded) {
+                handleImageReady(el, mediaKey);
               }
             }}
             key={normalizedSrc}
@@ -171,9 +197,8 @@ export const ProductImage: React.FC<ProductImageProps> = ({
             loading={eager ? 'eager' : 'lazy'}
             decoding="async"
             referrerPolicy="no-referrer"
-            onLoad={() => {
-              setLoaded(true);
-              setFailed(false);
+            onLoad={(e) => {
+              handleImageReady(e.currentTarget, mediaKey);
             }}
             onError={() => {
               if (
@@ -181,8 +206,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
                 imgRef.current.complete &&
                 imgRef.current.naturalWidth > 0
               ) {
-                setLoaded(true);
-                setFailed(false);
+                handleImageReady(imgRef.current, mediaKey);
                 return;
               }
               if (!retriedRef.current && imgRef.current) {

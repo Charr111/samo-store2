@@ -27,6 +27,13 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
   const [userClickedColorSwatch, setUserClickedColorSwatch] = useState(false);
+  const [slidesActivated, setSlidesActivated] = useState(false);
+
+  const activateSecondarySlides = () => {
+    if (!slidesActivated) {
+      setSlidesActivated(true);
+    }
+  };
 
   const hasColorVariants =
     Boolean(product.hasColors) &&
@@ -86,6 +93,7 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
   const pricing = getEffectiveProductPrice(product);
 
   const handleScroll = () => {
+    activateSecondarySlides();
     const el = scrollContainerRef.current;
     if (!el || el.clientWidth <= 0) return;
     const idx = Math.round(el.scrollLeft / el.clientWidth);
@@ -97,6 +105,7 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
 
   const scrollToSlide = (e: React.MouseEvent, targetIndex: number) => {
     e.stopPropagation();
+    activateSecondarySlides();
     const el = scrollContainerRef.current;
     if (!el) return;
     const clamped =
@@ -130,6 +139,9 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
   return (
     <article
       onClick={() => onSelectProduct(product)}
+      onMouseEnter={activateSecondarySlides}
+      onTouchStart={activateSecondarySlides}
+      onFocus={activateSecondarySlides}
       className="group cursor-pointer bg-white flex flex-col justify-start"
     >
       {/* 4:5 Studio Image Container with Horizontal Touch/Trackpad Swipe & Pagination Dots */}
@@ -144,14 +156,19 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
               key={`${product.id}-slide-${idx}-${url}`}
               className="h-full w-full shrink-0 snap-center bg-[#EFEFEF]"
             >
-              <ProductImage
-                src={url}
-                alt={`${product.name} — View ${idx + 1}`}
-                category={product.category}
-                styleType={product.style}
-                compact={false}
-                className="h-full w-full"
-              />
+              {idx === 0 || slidesActivated ? (
+                <ProductImage
+                  src={url}
+                  alt={`${product.name} — View ${idx + 1}`}
+                  category={product.category}
+                  styleType={product.style}
+                  compact={false}
+                  eager={idx > 0}
+                  className="h-full w-full"
+                />
+              ) : (
+                <div className="h-full w-full bg-[#EFEFEF]" />
+              )}
             </div>
           ))}
         </div>
