@@ -17,7 +17,7 @@ interface HeroVideoSectionProps {
   headlineSize?: HeroHeadlineSize;
 }
 
-export const DEFAULT_HERO_VIDEO = 'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4';
+export const DEFAULT_HERO_VIDEO = 'https://images.samoweave.com/banners/1795978208453-a7iemd-1795978203470-samo-weave-hero-video.mp4';
 
 const HERO_HEADLINE_SIZE_CLASSES: Record<HeroHeadlineSize, string> = {
   xs: 'text-sm sm:text-lg md:text-2xl',
@@ -41,6 +41,7 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const userPausedRef = useRef<boolean>(false);
   const playInFlightRef = useRef<boolean>(false);
+  const retriedRef = useRef<boolean>(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
   const [customVideoFailed, setCustomVideoFailed] = useState(false);
@@ -116,6 +117,9 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
     desktopImageUrl,
     'studio://women-jacket-black-leather-biker'
   );
+  const heroPosterUrl = isDesktopViewport
+    ? resolvedImagePair.desktopUrl
+    : resolvedImagePair.mobileUrl;
 
   const showImageBanner = mediaType === 'image' || videoFailed;
 
@@ -168,6 +172,7 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
   useEffect(() => {
     userPausedRef.current = false;
     playInFlightRef.current = false;
+    retriedRef.current = false;
     setCustomVideoFailed(false);
     setVideoFailed(false);
     setIsPlaying(true);
@@ -230,6 +235,11 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
           key={effectiveVideoUrl}
           ref={videoRef}
           src={effectiveVideoUrl}
+          poster={
+            heroPosterUrl && !heroPosterUrl.startsWith('studio://')
+              ? heroPosterUrl
+              : undefined
+          }
           autoPlay
           loop
           muted={isMuted}
@@ -240,9 +250,19 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
           onPlay={() => setIsPlaying(true)}
           onError={(e) => {
             console.warn('[SAMO] Hero video playback notice:', e);
+            if (!retriedRef.current && videoRef.current) {
+              retriedRef.current = true;
+              const sep = effectiveVideoUrl.includes('?') ? '&' : '?';
+              videoRef.current.src = `${effectiveVideoUrl}${sep}r=1`;
+              videoRef.current.load();
+              return;
+            }
             if (effectiveVideoUrl !== DEFAULT_HERO_VIDEO && !customVideoFailed) {
+              retriedRef.current = false;
               setCustomVideoFailed(true);
-            } else {
+            } else if (
+              Boolean(heroPosterUrl && !heroPosterUrl.startsWith('studio://'))
+            ) {
               setVideoFailed(true);
             }
           }}

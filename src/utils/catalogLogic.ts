@@ -2909,7 +2909,7 @@ export function buildDefaultSiteBanners(
 
   return {
     homeHeroMediaType: 'video',
-    homeHeroVideoUrl: 'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4',
+    homeHeroVideoUrl: 'https://images.samoweave.com/banners/1795978208453-a7iemd-1795978203470-samo-weave-hero-video.mp4',
     homeHeroDesktopVideoUrl: '',
     homeHeroImageUrl: 'studio://women-jacket-black-leather-biker',
     homeHeroDesktopImageUrl: '',

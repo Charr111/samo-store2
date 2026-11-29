@@ -127,7 +127,7 @@ import {
 import { User } from 'firebase/auth';
 
 const DEFAULT_HERO_VIDEO_URL =
-  'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4';
+  'https://images.samoweave.com/banners/1795978208453-a7iemd-1795978203470-samo-weave-hero-video.mp4';
 
 function cleanupReplacedHeroVideo(
   oldUrl: string | undefined,
@@ -5996,10 +5996,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         autoPlay
                         playsInline
                         onError={(e) => {
-                          const defaultVid =
-                            'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4';
-                          if (e.currentTarget.src.indexOf(defaultVid) === -1) {
-                            e.currentTarget.src = defaultVid;
+                          if (e.currentTarget.src.indexOf(DEFAULT_HERO_VIDEO_URL) === -1) {
+                            e.currentTarget.src = DEFAULT_HERO_VIDEO_URL;
                           }
                         }}
                         className="w-full h-full object-cover"
@@ -6027,77 +6025,53 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           Hero Video URL (.mp4 or .webm — Primary / Mobile &amp; Default) — Active when &ldquo;Use
                           Video&rdquo; is selected
                         </label>
-                        {localSiteBanners.homeHeroVideoUrl !==
-                          DEFAULT_HERO_VIDEO_URL && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const oldUrl = localSiteBanners.homeHeroVideoUrl;
-                                const next = {
-                                  ...localSiteBanners,
-                                  homeHeroMediaType: 'video' as const,
-                                  homeHeroVideoUrl: DEFAULT_HERO_VIDEO_URL,
-                                };
-                                setLocalSiteBanners(next);
-                                onUpdateSiteBanners(next);
-                                cleanupReplacedHeroVideo(oldUrl, [
-                                  DEFAULT_HERO_VIDEO_URL,
-                                  next.homeHeroDesktopVideoUrl,
-                                ]);
-                                setBannerFeedback(
-                                  '✓ Restored Original SAMO Homepage Hero Video'
-                                );
-                              }}
-                              className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
-                            >
-                              Restore Original Video
-                            </button>
-                            {Boolean(
-                              localSiteBanners.homeHeroVideoUrl &&
-                                localSiteBanners.homeHeroVideoUrl.trim()
-                            ) && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setVideoPendingDelete({
-                                    label: 'Custom Homepage Hero Video',
-                                    description:
-                                      'This will delete your custom Hero Video from storage and restore the default hero configuration.',
-                                    onConfirm: () => {
-                                      const oldUrl =
-                                        localSiteBanners.homeHeroVideoUrl;
-                                      const hasPhoto = Boolean(
-                                        localSiteBanners.homeHeroImageUrl &&
-                                          localSiteBanners.homeHeroImageUrl.trim()
-                                      );
-                                      const next = {
-                                        ...localSiteBanners,
-                                        homeHeroMediaType: hasPhoto
-                                          ? ('image' as const)
-                                          : ('video' as const),
-                                        homeHeroVideoUrl:
-                                          DEFAULT_HERO_VIDEO_URL,
-                                      };
-                                      setLocalSiteBanners(next);
-                                      onUpdateSiteBanners(next);
-                                      cleanupReplacedHeroVideo(oldUrl, [
-                                        DEFAULT_HERO_VIDEO_URL,
-                                        next.homeHeroDesktopVideoUrl,
-                                      ]);
-                                      setBannerFeedback(
-                                        '✓ Deleted custom Homepage Hero Video from R2'
-                                      );
-                                    },
-                                  })
-                                }
-                                className="px-2.5 py-1 rounded-md bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer inline-flex items-center gap-1"
-                              >
-                                <Trash2 className="w-3 h-3 shrink-0" />
-                                <span>Delete Video</span>
-                              </button>
-                            )}
-                          </div>
+                        {Boolean(
+                          localSiteBanners.homeHeroVideoUrl &&
+                            localSiteBanners.homeHeroVideoUrl.trim()
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setVideoPendingDelete({
+                                label: 'Homepage Hero Video',
+                                description:
+                                  'This will delete your Hero Video from storage and clear the video URL.',
+                                onConfirm: () => {
+                                  const oldUrl = (
+                                    localSiteBanners.homeHeroVideoUrl || ''
+                                  ).trim();
+                                  const desktopUrl = (
+                                    localSiteBanners.homeHeroDesktopVideoUrl || ''
+                                  ).trim();
+                                  const rawPhoto = (
+                                    localSiteBanners.homeHeroImageUrl || ''
+                                  ).trim();
+                                  const hasRealPhoto = Boolean(
+                                    rawPhoto && !rawPhoto.startsWith('studio://')
+                                  );
+                                  const next = {
+                                    ...localSiteBanners,
+                                    homeHeroMediaType: hasRealPhoto
+                                      ? ('image' as const)
+                                      : localSiteBanners.homeHeroMediaType,
+                                    homeHeroVideoUrl: '',
+                                  };
+                                  setLocalSiteBanners(next);
+                                  onUpdateSiteBanners(next);
+                                  if (oldUrl && oldUrl !== desktopUrl) {
+                                    deleteMediaFromR2(oldUrl).catch(() => {});
+                                  }
+                                  setBannerFeedback(
+                                    '✓ Deleted Homepage Hero Video from R2'
+                                  );
+                                },
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-md bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3 shrink-0" />
+                            <span>Delete Video</span>
+                          </button>
                         )}
                       </div>
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
