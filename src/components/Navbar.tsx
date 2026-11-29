@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Search, ShoppingBag, Menu, X, ChevronRight } from 'lucide-react';
 import { CategoryItem, Department, RoutePath } from '../types/samo';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface NavbarProps {
   currentRoute: RoutePath;
@@ -33,6 +34,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isHeaderHovered, setIsHeaderHovered] = useState(false);
   const [bagPulse, setBagPulse] = useState(false);
   const prevCartCountRef = useRef<number>(cartCount);
+
+  useBodyScrollLock(drawerOpen);
 
   useEffect(() => {
     if (cartCount > prevCartCountRef.current) {
@@ -284,7 +287,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onOpenCart}
             aria-label={`Shopping Bag (${cartCount} items)`}
-            className={`lg:hidden relative p-2 -mr-1.5 transition-all duration-300 cursor-pointer ${
+            className={`lg:hidden relative p-2 -mr-1.5 transition-[color,background-color,transform,box-shadow] duration-300 cursor-pointer ${
               isTransparentOverVideo
                 ? 'text-white hover:bg-white/15'
                 : 'text-zinc-950 hover:bg-zinc-100'
@@ -299,7 +302,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <ShoppingBag className={`w-5 h-5 stroke-[1.75] transition-transform duration-300 ${bagPulse ? '-translate-y-0.5' : ''}`} />
             {cartCount > 0 && (
               <span
-                className={`absolute top-1 right-1 min-w-[15px] h-[15px] px-1 text-[9px] font-mono-tabular font-bold flex items-center justify-center leading-none transition-all duration-300 ${
+                className={`absolute top-1 right-1 min-w-[15px] h-[15px] px-1 text-[9px] font-mono-tabular font-bold flex items-center justify-center leading-none transition-[color,background-color,transform,box-shadow] duration-300 ${
                   bagPulse
                     ? isTransparentOverVideo
                       ? 'bg-white text-zinc-950 scale-110 shadow-sm'
@@ -319,7 +322,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onOpenCart}
             aria-label={`Shopping Bag (${cartCount} items)`}
-            className={`hidden lg:flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold tracking-[0.1em] uppercase transition-all duration-300 whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`hidden lg:flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold tracking-[0.1em] uppercase transition-[color,background-color,border-color,transform,box-shadow] duration-300 whitespace-nowrap shrink-0 cursor-pointer ${
               bagPulse
                 ? isTransparentOverVideo
                   ? 'bg-white text-zinc-950 border border-white scale-105 shadow-md'
@@ -379,7 +382,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="WHAT ARE YOU LOOKING FOR? (E.G. COW LEATHER JACKET, SUEDE TRENCH...)"
               aria-label="Search SAMO catalog"
-              className="w-full text-[11px] md:text-xs tracking-[0.08em] uppercase placeholder:text-zinc-400 text-zinc-950 focus:outline-none bg-transparent"
+              className="w-full text-[16px] md:text-xs placeholder:text-[11px] md:placeholder:text-xs tracking-[0.08em] uppercase placeholder:text-zinc-400 text-zinc-950 focus:outline-none bg-transparent"
             />
           </div>
           {searchQuery && (
@@ -450,8 +453,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Slide-out Mega Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-x-0 top-16 bottom-0 z-50 flex bg-black/50 h-[calc(100dvh-4rem)]">
-          <div className="w-full max-w-md bg-[#FFFFFF] text-zinc-950 h-full overflow-y-auto border-r border-zinc-200 flex flex-col justify-between p-6">
+        <div className="fixed inset-x-0 top-16 bottom-0 z-50 flex bg-black/50 h-[calc(100dvh-4rem)] animate-[samoFadeIn_180ms_ease-out]">
+          <div className="w-full max-w-md bg-[#FFFFFF] text-zinc-950 h-full overflow-y-auto overscroll-contain border-r border-zinc-200 flex flex-col justify-between p-6 animate-[samoSlideInLeft_240ms_cubic-bezier(0.16,1,0.3,1)]">
             <div>
               {/* Department Switcher Tabs */}
               <div className="grid grid-cols-2 border border-zinc-950 mb-6">
@@ -523,7 +526,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onNavigate(drawerTab === 'women' ? '/women' : '/kids', 'all');
                   setDrawerOpen(false);
                 }}
-                className="w-full flex items-center justify-between py-3 border-b border-zinc-200 text-xs font-bold tracking-[0.14em] uppercase text-zinc-950 hover:pl-1 transition-all cursor-pointer"
+                className="w-full flex items-center justify-between py-3 border-b border-zinc-200 text-xs font-bold tracking-[0.14em] uppercase text-zinc-950 hover:pl-1 transition-[padding,color] cursor-pointer"
               >
                 <span>View All {drawerTab === 'women' ? 'Women' : 'Kids'}</span>
                 <ChevronRight className="w-4 h-4" />
@@ -545,7 +548,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </div>
 
-            <div className="pt-6 border-t border-zinc-200 space-y-3 text-xs tracking-wider uppercase text-zinc-600">
+            <div className="pt-6 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-zinc-200 space-y-3 text-xs tracking-wider uppercase text-zinc-600">
               <div className="flex items-center justify-between pt-2 text-[11px] text-zinc-500">
                 <span>International Version</span>
                 <span>Language: English</span>

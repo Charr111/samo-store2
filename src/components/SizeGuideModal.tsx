@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Ruler } from 'lucide-react';
 import { SizeGuideConfig, SizeGuideId, SizeGuideTable } from '../types/samo';
 import { DEFAULT_SIZE_GUIDE_CONFIG } from '../utils/sizeGuideLogic';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface SizeGuideModalProps {
   isOpen: boolean;
@@ -38,6 +39,8 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({
     }
   }, [isOpen, initialGuide, availableGuides.length]);
 
+  useBodyScrollLock(isOpen && availableGuides.length > 0);
+
   if (!isOpen || availableGuides.length === 0) {
     return null;
   }
@@ -49,7 +52,7 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="size-guide-modal-title"
-      className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-[120] bg-black/55 animate-[samoFadeIn_180ms_ease-out] flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -57,7 +60,7 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({
       }}
     >
       <div
-        className="relative bg-white border border-[#1A1A1A] max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden rounded-none my-auto"
+        className="relative bg-white border border-[#1A1A1A] max-w-2xl w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden rounded-none my-auto animate-[samoModalPop_180ms_cubic-bezier(0.16,1,0.3,1)_forwards]"
         style={{ borderRadius: '0px' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -128,7 +131,7 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({
               </div>
 
               {/* Table with Sticky First Column */}
-              <div className="border border-[#E5E5E5] overflow-x-auto -webkit-overflow-scrolling: touch">
+              <div className="border border-[#E5E5E5] overflow-x-auto [-webkit-overflow-scrolling:touch]">
                 <table className="w-full text-left border-collapse min-w-[560px]">
                   <thead>
                     <tr className="bg-[#F8F7F5] border-b border-[#E5E5E5]">
@@ -191,7 +194,7 @@ export const SizeGuideModal: React.FC<SizeGuideModalProps> = ({
         </div>
 
         {/* Footer info banner */}
-        <div className="px-4 sm:px-6 py-3 border-t border-[#E5E5E5] bg-[#FFFFFF] flex items-center justify-between text-[10px] text-zinc-500 shrink-0">
+        <div className="px-4 sm:px-6 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-[#E5E5E5] bg-[#FFFFFF] flex items-center justify-between text-[10px] text-zinc-500 shrink-0">
           <span>SAMO · Precision Garment Sizing</span>
           <button
             type="button"

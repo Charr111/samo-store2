@@ -137,7 +137,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
         {sizeGuideConfig.fitNoteEnabled && sizeGuideConfig.fitNoteText && (
           <div className="border border-[#1A1A1A] p-3.5 sm:p-4 bg-[#FBFBFA] space-y-1.5">
             <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.16em] text-[#1A1A1A] flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 bg-[#4A080C] shrink-0" />
+              <span className="w-1.5 h-1.5 bg-zinc-950 shrink-0" />
               <span>{sizeGuideConfig.fitNoteTitle || 'SAMO FIT NOTE'}</span>
             </div>
             <p className="text-xs text-zinc-700 leading-relaxed">
@@ -188,7 +188,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
               <div
                 key={item.id}
                 data-testid={`faq-item-${item.id}`}
-                className="bg-[#ECECEC] hover:bg-[#E8E8E8] rounded-[14px] border border-zinc-300/80 shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-all overflow-hidden"
+                className="bg-[#ECECEC] hover:bg-[#E8E8E8] rounded-[6px] border border-zinc-300/80 shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-colors overflow-hidden"
               >
                 <button
                   type="button"
@@ -215,7 +215,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({
                 {isOpen && (
                   <div
                     data-testid={`faq-content-${item.id}`}
-                    className="px-5 sm:px-6 pb-5 sm:pb-6 pt-0.5 text-[14px] sm:text-[15px] text-zinc-900 leading-relaxed [word-spacing:0.02em]"
+                    className="px-5 sm:px-6 pb-5 sm:pb-6 pt-0.5 text-[14px] sm:text-[15px] text-zinc-900 leading-relaxed [word-spacing:0.02em] animate-[samoFadeIn_180ms_ease-out]"
                   >
                     {item.paragraphs && item.paragraphs.length > 0 && (
                       <div className="space-y-2">

@@ -266,12 +266,12 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
 
       {/* Bottom-Right Minimalist Volume Control (Mute/Unmute when in video mode) */}
       {!showImageBanner && (
-        <div className="absolute bottom-3 right-3 sm:bottom-5 sm:right-5 z-20 flex items-center">
+        <div className="absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] right-3 sm:bottom-5 sm:right-5 z-20 flex items-center">
           <button
             type="button"
             onClick={toggleMute}
             aria-label={isMuted ? 'Unmute campaign video' : 'Mute campaign video'}
-            className="bg-transparent border-0 p-1 text-white/90 hover:text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] flex items-center justify-center transition-colors cursor-pointer"
+            className="relative bg-transparent border-0 p-1 text-white/90 hover:text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)] flex items-center justify-center transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2.5"
           >
             {isMuted ? (
               <VolumeX className="w-[14.7px] h-[14.7px]" />
@@ -283,7 +283,7 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
       )}
 
       {/* Bottom-Center Campaign Title & Dual Underlined Text CTA Buttons */}
-      <div className="absolute inset-x-0 bottom-9 sm:bottom-11 z-20 flex flex-col items-center px-4 text-center">
+      <div className="absolute inset-x-0 bottom-[calc(2.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-11 z-20 flex flex-col items-center px-4 text-center">
         {typeof title === 'string' && title.trim().length > 0 && (
           <h1
             className={`font-display text-white font-extrabold tracking-[0.14em] uppercase mb-5 leading-tight ${

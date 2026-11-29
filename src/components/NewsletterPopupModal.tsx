@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Copy, Mail, X } from 'lucide-react';
 import { NewsletterPopupConfig } from '../types/samo';
 import { validateNewsletterPopupInputs } from '../utils/catalogLogic';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface NewsletterPopupModalProps {
   config: NewsletterPopupConfig;
@@ -21,6 +22,8 @@ export const NewsletterPopupModal: React.FC<NewsletterPopupModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  useBodyScrollLock(isOpen);
 
   if (!isOpen) return null;
 
@@ -64,21 +67,21 @@ export const NewsletterPopupModal: React.FC<NewsletterPopupModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-[2px] overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 overflow-y-auto animate-[samoFadeIn_180ms_ease-out]"
       onClick={onClose}
     >
       <div
-        className="relative my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto border border-[#27272A] bg-[#0B0B0C] text-white shadow-2xl"
+        className="relative my-auto w-full max-w-md max-h-[90dvh] overflow-y-auto border border-[#27272A] bg-[#0B0B0C] text-white shadow-2xl animate-[samoModalPop_180ms_cubic-bezier(0.16,1,0.3,1)_forwards]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top subtle luxury accent line */}
-        <div className="h-[2px] w-full bg-gradient-to-r from-[#27272A] via-[#D4AF37] to-[#27272A]" />
+        {/* Top subtle luxury monochrome accent line */}
+        <div className="h-[2px] w-full bg-gradient-to-r from-[#27272A] via-white/80 to-[#27272A]" />
 
         <button
           type="button"
           onClick={onClose}
           aria-label="Close SAMO Newsletter"
-          className="absolute right-3 top-3 sm:right-3.5 sm:top-3.5 z-10 flex h-8 w-8 items-center justify-center border border-[#27272A] bg-[#141416] text-[#A1A1AA] transition-colors hover:border-white hover:text-white cursor-pointer"
+          className="absolute right-3 top-3 sm:right-3.5 sm:top-3.5 z-10 flex h-9 w-9 items-center justify-center border border-[#27272A] bg-[#141416] text-[#A1A1AA] transition-colors hover:border-white hover:text-white cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
@@ -97,7 +100,7 @@ export const NewsletterPopupModal: React.FC<NewsletterPopupModalProps> = ({
             <form onSubmit={handleSubmit} className="mt-5 space-y-3.5" noValidate>
               <div>
                 <label className="mb-1.5 block text-[10px] sm:text-[11px] font-semibold tracking-[0.14em] uppercase text-[#D4D4D8]">
-                  Enter your Email Or Number <span className="text-[#D4AF37]">*</span>
+                  Enter your Email Or Number <span className="text-white">*</span>
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
@@ -147,7 +150,7 @@ export const NewsletterPopupModal: React.FC<NewsletterPopupModalProps> = ({
                   Your Exclusive {discountLabel} Promo Code
                 </p>
                 <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                  <span className="border border-[#D4AF37]/60 bg-[#0B0B0C] px-4 sm:px-5 py-2.5 font-mono text-base sm:text-lg font-bold tracking-[0.24em] text-[#D4AF37]">
+                  <span className="border border-white/75 bg-[#0B0B0C] px-4 sm:px-5 py-2.5 font-mono text-base sm:text-lg font-bold tracking-[0.24em] text-white">
                     {promoCode}
                   </span>
                   <button

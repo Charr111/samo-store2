@@ -18,6 +18,7 @@ import {
   resolveProductGarmentCode,
 } from '../utils/catalogLogic';
 import { ProductImage } from './ProductImage';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface CartCheckoutDrawerProps {
   isOpen: boolean;
@@ -147,6 +148,8 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     window.addEventListener('popstate', handleCheckoutPopState);
     return () => window.removeEventListener('popstate', handleCheckoutPopState);
   }, [isOpen, step]);
+
+  useBodyScrollLock(isOpen);
 
   if (!isOpen) return null;
 
@@ -576,14 +579,14 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
       aria-modal="true"
       aria-label="SAMO Shopping Bag and Checkout"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-black/60"
+      className="fixed inset-0 z-50 flex justify-end bg-black/60 animate-[samoFadeIn_180ms_ease-out]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         onTouchStart={handleDrawerTouchStart}
         onTouchMove={handleDrawerTouchMove}
         onTouchEnd={handleDrawerTouchEnd}
-        className="w-full max-w-lg bg-white h-full border-l border-zinc-950 flex flex-col justify-between overflow-hidden"
+        className="w-full max-w-lg bg-white h-[100dvh] border-l border-zinc-950 flex flex-col justify-between overflow-hidden animate-[samoSlideInRight_240ms_cubic-bezier(0.16,1,0.3,1)]"
       >
         {/* Top Drawer Bar */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-zinc-950 shrink-0">
@@ -607,7 +610,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
         </div>
 
         {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-4">
           {step === 'cart' && (
             <>
               {cartItems.length === 0 ? (
@@ -674,7 +677,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                                     )
                                   }
                                   aria-label={`Remove ${item.product.name}`}
-                                  className="text-zinc-400 hover:text-zinc-950 cursor-pointer shrink-0"
+                                  className="min-w-[32px] min-h-[32px] -mr-1.5 flex items-center justify-center text-zinc-400 hover:text-zinc-950 cursor-pointer shrink-0"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -706,7 +709,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                                     )
                                   }
                                   aria-label="Decrease quantity"
-                                  className="p-1.5 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                                  className="min-w-[32px] min-h-[32px] flex items-center justify-center p-1.5 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
                                 >
                                   <Minus className="w-3 h-3" />
                                 </button>
@@ -724,7 +727,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                                     )
                                   }
                                   aria-label="Increase quantity"
-                                  className="p-1.5 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                                  className="min-w-[32px] min-h-[32px] flex items-center justify-center p-1.5 text-zinc-700 hover:bg-zinc-100 cursor-pointer"
                                 >
                                   <Plus className="w-3 h-3" />
                                 </button>
@@ -1259,7 +1262,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
         </div>
 
         {/* Compact Bottom Drawer Summary & CTA Footer */}
-        <div className="px-6 py-3.5 border-t border-zinc-950 bg-zinc-50 space-y-2.5 shrink-0">
+        <div className="px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-zinc-950 bg-zinc-50 space-y-2.5 shrink-0">
           {step === 'cart' && cartItems.length > 0 && (
             <>
               {/* Bag Totals (Without Delivery — Delivery & Promo Code are in Checkout) */}

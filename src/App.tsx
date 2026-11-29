@@ -4397,9 +4397,9 @@ export default function App() {
                   <div className="mt-2.5 flex justify-center px-6">
                     <div className="w-44 sm:w-56 h-[2px] bg-zinc-200 relative overflow-hidden">
                       <div
-                        className="h-full bg-zinc-950 transition-all duration-150"
+                        className="h-full w-full bg-zinc-950 origin-left transition-transform duration-150 will-change-transform"
                         style={{
-                          width: `${Math.max(20, Math.min(100, newArrivalsScrollProgress))}%`,
+                          transform: `scaleX(${Math.max(0.2, Math.min(1, newArrivalsScrollProgress / 100))})`,
                         }}
                       />
                     </div>
@@ -4496,9 +4496,9 @@ export default function App() {
                   <div className="mt-2.5 flex justify-center px-6">
                     <div className="w-44 sm:w-56 h-[2px] bg-zinc-200 relative overflow-hidden">
                       <div
-                        className="h-full bg-zinc-950 transition-all duration-150"
+                        className="h-full w-full bg-zinc-950 origin-left transition-transform duration-150 will-change-transform"
                         style={{
-                          width: `${Math.max(20, Math.min(100, bagsScrollProgress))}%`,
+                          transform: `scaleX(${Math.max(0.2, Math.min(1, bagsScrollProgress / 100))})`,
                         }}
                       />
                     </div>
@@ -4852,7 +4852,7 @@ export default function App() {
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Enter client email..."
-                  className="w-full px-2.5 py-1.5 text-[11px] bg-white border border-zinc-500 focus:outline-none"
+                  className="w-full px-2.5 py-1.5 text-[16px] sm:text-[11px] placeholder:text-[11px] bg-white border border-zinc-500 focus:outline-none"
                 />
                 <button
                   type="submit"

@@ -208,7 +208,7 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
                   type="button"
                   onClick={(e) => scrollToSlide(e, dotIdx)}
                   aria-label={`View angle ${dotIdx + 1} of ${product.name}`}
-                  className={`w-1.5 h-1.5 rounded-full transition-all cursor-pointer ${
+                  className={`w-1.5 h-1.5 rounded-full transition-[background-color,border-color,transform] cursor-pointer ${
                     isActive
                       ? 'bg-zinc-950 scale-110'
                       : 'bg-transparent border border-zinc-950/60 hover:border-zinc-950'
@@ -258,7 +258,7 @@ export const CatalogProductCard: React.FC<CatalogProductCardProps> = ({
                   onClick={(e) => handleSelectColorSwatch(e, cIdx)}
                   aria-label={`Select ${variant.colorName} color for ${product.name}`}
                   title={variant.colorName}
-                  className={`w-3 h-3 rounded-full border transition-transform cursor-pointer ${
+                  className={`relative w-3 h-3 rounded-full border transition-transform cursor-pointer after:content-[''] after:absolute after:-inset-2 ${
                     isSelected
                       ? 'border-zinc-950 ring-1 ring-zinc-950 ring-offset-1 scale-105'
                       : 'border-zinc-400 hover:border-zinc-950'

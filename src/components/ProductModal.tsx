@@ -34,6 +34,7 @@ import {
 } from '../utils/sizeGuideLogic';
 import { ProductImage } from './ProductImage';
 import { SizeGuideModal } from './SizeGuideModal';
+import { useBodyScrollLock } from '../utils/scrollLock';
 
 interface ProductModalProps {
   product: ProductItem | null;
@@ -315,15 +316,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     }
   }, [product]);
 
-  // Lock background body scroll while the product pop-up is open
-  useEffect(() => {
-    if (!product) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [product]);
+  // Lock background body scroll while the product pop-up is open (reference-counted across overlapping modals)
+  useBodyScrollLock(Boolean(product));
 
   if (!product) return null;
 
@@ -642,26 +636,30 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       }}
       className="fixed inset-0 z-40 flex items-start md:items-center justify-center bg-white md:bg-black/70 p-0 md:p-6 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]"
     >
-      <style>{`
-        @keyframes samoModalEnter {
-          0% {
-            opacity: 0;
-            transform: scale(0.992);
+      {/* Mobile-Only Pinned Top-Right Tight Circular Close (×) Button — rendered outside the animated card so position:fixed remains pinned to the viewport on iPhone & Android */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (autoOpenBagTimerRef.current) {
+            window.clearTimeout(autoOpenBagTimerRef.current);
           }
-          100% {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-      `}</style>
+          onClose();
+        }}
+        aria-label="Close product popup"
+        className="md:hidden fixed top-[calc(0.875rem+env(safe-area-inset-top,0px))] right-3.5 z-30 w-6 h-6 rounded-full bg-white/95 border border-zinc-950 flex items-center justify-center text-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2.5"
+      >
+        <X className="w-4 h-4" />
+      </button>
+
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
           animation: 'samoModalEnter 140ms cubic-bezier(0.16, 1, 0.3, 1) forwards',
         }}
-        className="relative w-full min-h-[100dvh] md:min-h-0 max-w-none md:max-w-4xl bg-white border-0 md:border md:border-zinc-950 grid grid-cols-1 md:grid-cols-12 md:overflow-hidden my-0 md:my-auto transform-gpu"
+        className="relative w-full min-h-[100dvh] md:min-h-0 max-w-none md:max-w-4xl bg-white border-0 md:border md:border-zinc-950 grid grid-cols-1 md:grid-cols-12 md:overflow-hidden my-0 md:my-auto"
       >
-        {/* Pinned Top-Right Tight Circular Close (×) Button (24px × 24px circle tightly hugging the 16px × 16px X icon) */}
+        {/* Desktop Pinned Top-Right Tight Circular Close (×) Button (24px × 24px circle tightly hugging the 16px × 16px X icon) */}
         <button
           type="button"
           onClick={() => {
@@ -671,7 +669,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             onClose();
           }}
           aria-label="Close product popup"
-          className="fixed top-3.5 right-3.5 md:absolute md:top-3.5 md:right-3.5 z-30 w-6 h-6 rounded-full bg-white/95 border border-zinc-950 flex items-center justify-center text-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors cursor-pointer"
+          className="hidden md:flex md:absolute md:top-3.5 md:right-3.5 z-30 w-6 h-6 rounded-full bg-white/95 border border-zinc-950 items-center justify-center text-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors cursor-pointer after:content-[''] after:absolute after:-inset-2.5"
         >
           <X className="w-4 h-4" />
         </button>
@@ -1437,7 +1435,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       onChange={(e) => setPreorderContact(e.target.value)}
                       placeholder="Email or phone number (e.g. client@email.com or +961 70...)"
                       aria-label="Email or phone number for preorder notification"
-                      className="w-full px-3 py-2.5 text-xs bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none"
+                      className="w-full px-3 py-2.5 text-[16px] md:text-xs placeholder:text-xs bg-white border border-zinc-300 focus:border-zinc-950 focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -1456,26 +1454,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               </div>
             ) : (
               <div className="relative grid grid-cols-2 md:grid-cols-1 gap-2.5">
-                <style>{`
-                  @keyframes samoFlyBubbleUp {
-                    0% {
-                      opacity: 0;
-                      transform: translate(-50%, 0) scale(0.75);
-                    }
-                    18% {
-                      opacity: 1;
-                      transform: translate(-50%, -26px) scale(1);
-                    }
-                    75% {
-                      opacity: 0.95;
-                      transform: translate(-50%, -220px) scale(0.92);
-                    }
-                    100% {
-                      opacity: 0;
-                      transform: translate(-50%, -310px) scale(0.7);
-                    }
-                  }
-                `}</style>
                 <div className="relative">
                   {flyBubbleKey > 0 && (
                     <span
@@ -1493,7 +1471,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   <button
                     type="button"
                     onClick={handleAdd}
-                    className={`w-full h-12 px-3 md:px-5 border text-[10.5px] md:text-[11.5px] font-bold tracking-[0.14em] md:tracking-[0.16em] uppercase transition-all duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`w-full h-12 px-3 md:px-5 border text-[10.5px] md:text-[11.5px] font-bold tracking-[0.14em] md:tracking-[0.16em] uppercase transition-[background-color,color,border-color,transform] duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                       addedFeedback
                         ? 'bg-zinc-950 text-white border-zinc-950 scale-[0.985]'
                         : 'bg-white text-zinc-950 border-zinc-950 hover:bg-zinc-100'

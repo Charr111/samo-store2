@@ -151,7 +151,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
                 }
                 setFailed(true);
               }}
-              className={`h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02] ${
+              className={`h-full w-full object-cover object-center transition-[transform,opacity] duration-300 ease-out group-hover:scale-[1.02] ${
                 loaded ? 'opacity-100' : 'opacity-0'
               }`}
             />
@@ -193,7 +193,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
               }
               setFailed(true);
             }}
-            className={`relative z-10 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02] ${
+            className={`relative z-10 h-full w-full object-cover object-center transition-[transform,opacity] duration-300 ease-out group-hover:scale-[1.02] ${
               loaded ? 'opacity-100' : 'opacity-0'
             }`}
           />
