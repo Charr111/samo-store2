@@ -2998,7 +2998,9 @@ export default function App() {
     const nextCustom = isPrebuilt
       ? customMaterials
       : customMaterials.some((m) => m.trim().toLowerCase() === lower)
-      ? customMaterials
+      ? customMaterials.map((m) =>
+          m.trim().toLowerCase() === lower ? clean : m
+        )
       : [...customMaterials, clean];
     const nextDeleted = deletedMaterials.filter(
       (m) => m.trim().toLowerCase() !== lower

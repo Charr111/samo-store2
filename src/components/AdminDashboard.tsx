@@ -1293,18 +1293,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const toggleMaterial = (mat: string) => {
+    const matLower = mat.trim().toLowerCase();
     setSelectedMaterials((prev) =>
-      prev.includes(mat) ? prev.filter((m) => m !== mat) : [...prev, mat]
+      prev.some((m) => m.trim().toLowerCase() === matLower)
+        ? prev.filter((m) => m.trim().toLowerCase() !== matLower)
+        : [...prev, mat]
     );
   };
 
   const handleAddAndCheckCustomMaterial = async () => {
     const clean = newMaterialInput.trim();
     if (!clean) return;
+    const cleanLower = clean.toLowerCase();
     await onAddCustomMaterial(clean);
-    setSelectedMaterials((prev) =>
-      prev.includes(clean) ? prev : [...prev, clean]
-    );
+    setSelectedMaterials((prev) => [
+      ...prev.filter((m) => m.trim().toLowerCase() !== cleanLower),
+      clean,
+    ]);
     setNewMaterialInput('');
   };
 
@@ -12804,159 +12809,182 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
 
                     {/* Materials Editor (With Checkbox to Add / Hide Material on Website) — Hidden for Full Set */}
-                    {!isEditingFullSet && (
-                      <div className="space-y-2.5 pt-2 border-t border-zinc-200">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-950 cursor-pointer select-none">
-                            <input
-                              type="checkbox"
-                              checked={
-                                editMaterialsOpen ||
-                                (prod.materials || []).length > 0
-                              }
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                setEditMaterialsOpen(checked);
-                                if (checked) {
-                                  const initialMats =
-                                    (prod.materials || []).length > 0
-                                      ? prod.materials || []
-                                      : allMaterials[0]
-                                      ? [allMaterials[0]]
-                                      : [];
-                                  handleUpdateDraftProductMeta(prod.id, {
-                                    materials: initialMats,
-                                  });
-                                } else {
-                                  handleUpdateDraftProductMeta(prod.id, {
-                                    materials: [],
-                                  });
-                                }
-                              }}
-                              className="w-4 h-4 accent-zinc-950 cursor-pointer"
-                            />
-                            <span>Add / Show Material on Website</span>
-                          </label>
-                          {(editMaterialsOpen ||
-                            (prod.materials || []).length > 0) && (
-                            <div className="flex items-center gap-2">
-                              {allMaterials.length > 6 && (
-                                <span className="text-[10px] font-medium text-zinc-400">
-                                  Scroll to see all
-                                </span>
-                              )}
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                                {(prod.materials || []).length} Selected
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        {(editMaterialsOpen ||
-                          (prod.materials || []).length > 0) && (
-                          <>
-                            <div className="max-h-[148px] sm:max-h-[180px] overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-2 bg-white border border-zinc-200 rounded-lg">
-                              {allMaterials.length === 0 ? (
-                                <p className="text-[11px] text-zinc-400 py-1">
-                                  No saved materials yet. Add a custom material
-                                  below.
-                                </p>
-                              ) : (
-                                <div className="flex flex-wrap gap-1.5">
-                                  {allMaterials.map((mat) => {
-                                    const active = (
-                                      prod.materials || []
-                                    ).includes(mat);
-                                    return (
-                                      <div
-                                        key={mat}
-                                        className={`inline-flex items-stretch border transition-colors ${
-                                          active
-                                            ? 'bg-zinc-950 text-white border-zinc-950'
-                                            : 'bg-white text-zinc-700 border-zinc-300'
-                                        }`}
-                                      >
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setEditMaterialsOpen(true);
-                                            const currentMats =
-                                              prod.materials || [];
-                                            const nextMats = active
-                                              ? currentMats.filter(
-                                                  (m) => m !== mat
-                                                )
-                                              : [...currentMats, mat];
-                                            handleUpdateDraftProductMeta(
-                                              prod.id,
-                                              {
-                                                materials: nextMats,
-                                              }
-                                            );
-                                          }}
-                                          className="px-2 py-1 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
-                                        >
-                                          {active && (
-                                            <Check className="w-2.5 h-2.5 shrink-0" />
-                                          )}
-                                          <span>{mat}</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setMaterialPendingDelete(mat);
-                                          }}
-                                          aria-label={`Delete material ${mat}`}
-                                          title={`Delete ${mat}`}
-                                          className={`px-1.5 flex items-center justify-center border-l transition-colors cursor-pointer hover:bg-red-600 hover:text-white ${
-                                            active
-                                              ? 'border-zinc-700 text-zinc-300'
-                                              : 'border-zinc-200 text-zinc-400'
-                                          }`}
-                                        >
-                                          <X className="w-3 h-3" />
-                                        </button>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
+                    {!isEditingFullSet && (() => {
+                      const savedProdMaterials = prod.materials || [];
+                      const displayMaterials = [...allMaterials];
+                      for (const savedMat of savedProdMaterials) {
+                        const cleanSaved = String(savedMat || '').trim();
+                        if (!cleanSaved) continue;
+                        const existsInList = displayMaterials.some(
+                          (m) => m.trim().toLowerCase() === cleanSaved.toLowerCase()
+                        );
+                        if (!existsInList) {
+                          displayMaterials.push(cleanSaved);
+                        }
+                      }
+                      return (
+                        <div className="space-y-2.5 pt-2 border-t border-zinc-200">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-950 cursor-pointer select-none">
                               <input
-                                type="text"
-                                value={editProdNewMaterialInput}
-                                onChange={(e) =>
-                                  setEditProdNewMaterialInput(e.target.value)
+                                type="checkbox"
+                                checked={
+                                  editMaterialsOpen ||
+                                  savedProdMaterials.length > 0
                                 }
-                                placeholder="Add custom material..."
-                                className="w-full sm:flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white border border-zinc-300"
-                              />
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const clean = editProdNewMaterialInput.trim();
-                                  if (!clean) return;
-                                  setEditMaterialsOpen(true);
-                                  await onAddCustomMaterial(clean);
-                                  const currentMats = prod.materials || [];
-                                  if (!currentMats.includes(clean)) {
-                                    await handleUpdateDraftProductMeta(prod.id, {
-                                      materials: [...currentMats, clean],
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setEditMaterialsOpen(checked);
+                                  if (checked) {
+                                    const initialMats =
+                                      savedProdMaterials.length > 0
+                                        ? savedProdMaterials
+                                        : allMaterials[0]
+                                        ? [allMaterials[0]]
+                                        : [];
+                                    handleUpdateDraftProductMeta(prod.id, {
+                                      materials: initialMats,
+                                    });
+                                  } else {
+                                    handleUpdateDraftProductMeta(prod.id, {
+                                      materials: [],
                                     });
                                   }
-                                  setEditProdNewMaterialInput('');
                                 }}
-                                className="px-3 py-1.5 bg-zinc-900 text-white text-[10px] font-bold uppercase cursor-pointer whitespace-nowrap shrink-0"
-                              >
-                                + Add Material
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    )}
+                                className="w-4 h-4 accent-zinc-950 cursor-pointer"
+                              />
+                              <span>Add / Show Material on Website</span>
+                            </label>
+                            {(editMaterialsOpen ||
+                              savedProdMaterials.length > 0) && (
+                              <div className="flex items-center gap-2">
+                                {displayMaterials.length > 6 && (
+                                  <span className="text-[10px] font-medium text-zinc-400">
+                                    Scroll to see all
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                                  {savedProdMaterials.length} Selected
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {(editMaterialsOpen ||
+                            savedProdMaterials.length > 0) && (
+                            <>
+                              <div className="max-h-[124px] sm:max-h-[140px] overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-2 bg-white border border-zinc-200 rounded-lg">
+                                {displayMaterials.length === 0 ? (
+                                  <p className="text-[11px] text-zinc-400 py-1">
+                                    No saved materials yet. Add a custom material
+                                    below.
+                                  </p>
+                                ) : (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {displayMaterials.map((mat) => {
+                                      const matLower = mat.trim().toLowerCase();
+                                      const active = savedProdMaterials.some(
+                                        (m) => m.trim().toLowerCase() === matLower
+                                      );
+                                      return (
+                                        <div
+                                          key={mat}
+                                          className={`inline-flex items-stretch border transition-colors ${
+                                            active
+                                              ? 'bg-zinc-950 text-white border-zinc-950'
+                                              : 'bg-white text-zinc-700 border-zinc-300'
+                                          }`}
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setEditMaterialsOpen(true);
+                                              const currentMats =
+                                                prod.materials || [];
+                                              const nextMats = active
+                                                ? currentMats.filter(
+                                                    (m) =>
+                                                      m.trim().toLowerCase() !==
+                                                      matLower
+                                                  )
+                                                : [...currentMats, mat];
+                                              handleUpdateDraftProductMeta(
+                                                prod.id,
+                                                {
+                                                  materials: nextMats,
+                                                }
+                                              );
+                                            }}
+                                            className="px-2 py-1 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                                          >
+                                            {active && (
+                                              <Check className="w-2.5 h-2.5 shrink-0" />
+                                            )}
+                                            <span>{mat}</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setMaterialPendingDelete(mat);
+                                            }}
+                                            aria-label={`Delete material ${mat}`}
+                                            title={`Delete ${mat}`}
+                                            className={`px-1.5 flex items-center justify-center border-l transition-colors cursor-pointer hover:bg-red-600 hover:text-white ${
+                                              active
+                                                ? 'border-zinc-700 text-zinc-300'
+                                                : 'border-zinc-200 text-zinc-400'
+                                            }`}
+                                          >
+                                            <X className="w-3 h-3" />
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={editProdNewMaterialInput}
+                                  onChange={(e) =>
+                                    setEditProdNewMaterialInput(e.target.value)
+                                  }
+                                  placeholder="Add custom material..."
+                                  className="w-full sm:flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white border border-zinc-300"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const clean = editProdNewMaterialInput.trim();
+                                    if (!clean) return;
+                                    const cleanLower = clean.toLowerCase();
+                                    setEditMaterialsOpen(true);
+                                    await onAddCustomMaterial(clean);
+                                    const currentMats = prod.materials || [];
+                                    const nextMats = [
+                                      ...currentMats.filter(
+                                        (m) =>
+                                          m.trim().toLowerCase() !== cleanLower
+                                      ),
+                                      clean,
+                                    ];
+                                    await handleUpdateDraftProductMeta(prod.id, {
+                                      materials: nextMats,
+                                    });
+                                    setEditProdNewMaterialInput('');
+                                  }}
+                                  className="px-3 py-1.5 bg-zinc-900 text-white text-[10px] font-bold uppercase cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  + Add Material
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Placement Checkboxes & Color Variant Toggle */}
@@ -16888,7 +16916,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                   {itemHasMaterials && (
                     <div className="space-y-3 pt-2 border-t border-zinc-200">
-                      <div className="max-h-[168px] sm:max-h-[200px] overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-2 bg-white border border-zinc-200 rounded-lg">
+                      <div className="max-h-[140px] sm:max-h-[156px] overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-2 bg-white border border-zinc-200 rounded-lg">
                         {allMaterials.length === 0 ? (
                           <p className="text-[11px] text-zinc-400 py-1">
                             No saved materials yet. Add a custom material below.
@@ -16896,7 +16924,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         ) : (
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                             {allMaterials.map((mat) => {
-                              const checked = selectedMaterials.includes(mat);
+                              const matLower = mat.trim().toLowerCase();
+                              const checked = selectedMaterials.some(
+                                (m) => m.trim().toLowerCase() === matLower
+                              );
                               return (
                                 <div
                                   key={mat}
