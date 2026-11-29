@@ -692,6 +692,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     useState<ProductItem | null>(null);
   const [productPendingSave, setProductPendingSave] =
     useState<ProductItem | null>(null);
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
+  const [saveProductModalError, setSaveProductModalError] = useState('');
   const [discardDraftConfirmOpen, setDiscardDraftConfirmOpen] =
     useState<boolean>(false);
   const [draftUploadedR2Urls, setDraftUploadedR2Urls] = useState<string[]>([]);
@@ -2396,6 +2398,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleConfirmSaveProduct = async (draftToSave: ProductItem) => {
+    if (isSavingProduct) return;
     const finalProduct = buildFinalSavedProductFromDraft(draftToSave);
     const original = products.find((p) => p.id === draftToSave.id);
     const candidateOldUrls = Array.from(
@@ -2416,39 +2419,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       (u) => u && !keptUrlsOnThisProduct.has(u) && !otherProductsUrls.has(u)
     );
 
-    setProductPendingSave(null);
-    setDiscardDraftConfirmOpen(false);
+    setIsSavingProduct(true);
+    setSaveProductModalError('');
 
     try {
       await onUpdateProductMeta(finalProduct.id, {
         ...finalProduct,
         updatedAt: new Date().toISOString(),
       });
+
+      setDraftUploadedR2Urls([]);
+
+      if (removedOrReplacedUrls.length > 0) {
+        deleteMediaFromR2(removedOrReplacedUrls).catch((r2Err) => {
+          console.warn('[SAMO R2] Replaced media cleanup notice:', r2Err);
+        });
+      }
+
+      setItemFeedback(
+        `✓ Saved product "${finalProduct.name}" (${finalProduct.department.toUpperCase()} / ${finalProduct.category}${
+          finalProduct.isNewArrival ? ' · In New Arrivals' : ''
+        }).`
+      );
+      setProductPendingSave(null);
+      setDiscardDraftConfirmOpen(false);
+      setEditingProductDraft(null);
+      setEditingProductId(null);
     } catch (saveErr) {
       const msg =
         saveErr instanceof Error
           ? saveErr.message
           : 'Failed to save product to Cloudflare D1.';
+      setSaveProductModalError(msg);
       setItemFeedback(`⚠ Error saving "${finalProduct.name}": ${msg}`);
-      return;
+    } finally {
+      setIsSavingProduct(false);
     }
-
-    setDraftUploadedR2Urls([]);
-
-    if (removedOrReplacedUrls.length > 0) {
-      try {
-        await deleteMediaFromR2(removedOrReplacedUrls);
-      } catch (r2Err) {
-        console.warn('[SAMO R2] Replaced media cleanup notice:', r2Err);
-      }
-    }
-
-    setItemFeedback(
-      `✓ Saved product "${finalProduct.name}" (${finalProduct.department.toUpperCase()} / ${finalProduct.category}${
-        finalProduct.isNewArrival ? ' · In New Arrivals' : ''
-      }).`
-    );
-    setEditingProductId(null);
   };
 
   const filteredOrders = filterOrdersByQuery(orders, orderSearchQuery);
@@ -11808,23 +11814,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
+            {saveProductModalError && (
+              <div className="p-3 rounded-xl bg-red-950/90 border border-red-800 text-red-200 text-xs leading-relaxed">
+                ⚠ {saveProductModalError}
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-800">
               <button
                 type="button"
-                onClick={() => setProductPendingSave(null)}
-                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                disabled={isSavingProduct}
+                onClick={() => {
+                  setSaveProductModalError('');
+                  setProductPendingSave(null);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={isSavingProduct}
                 onClick={async () => {
                   const target = productPendingSave;
                   await handleConfirmSaveProduct(target);
                 }}
-                className="px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-60 text-zinc-950 text-xs font-bold uppercase tracking-wider cursor-pointer"
               >
-                Yes, Save Product
+                {isSavingProduct ? 'Saving...' : 'Yes, Save Product'}
               </button>
             </div>
           </div>
@@ -14744,6 +14761,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        setSaveProductModalError('');
                         setProductPendingSave(prod);
                       }}
                       className="px-5 sm:px-6 py-2.5 rounded-xl bg-zinc-950 text-white text-xs font-bold uppercase tracking-wider hover:bg-zinc-800 cursor-pointer flex items-center gap-1.5"
