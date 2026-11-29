@@ -2806,6 +2806,8 @@ export function buildDefaultCategoryBannerForCategory(
     categoryName,
     imageUrl,
     desktopImageUrl: '',
+    videoUrl: '',
+    desktopVideoUrl: '',
     kicker: `SAMO · ${displayCat.toUpperCase()}`,
     title: `${displayCat.toUpperCase()} EDITORIAL ARCHIVE`,
     enabled: true,
@@ -2983,12 +2985,22 @@ export function mergeSiteBannersConfig(
           typeof val.desktopImageUrl === 'string'
             ? val.desktopImageUrl.trim()
             : fallback?.desktopImageUrl || '';
+        const storedVideo =
+          typeof val.videoUrl === 'string'
+            ? val.videoUrl.trim()
+            : fallback?.videoUrl || '';
+        const storedDesktopVideo =
+          typeof val.desktopVideoUrl === 'string'
+            ? val.desktopVideoUrl.trim()
+            : fallback?.desktopVideoUrl || '';
         mergedCategoryBanners[key] = {
           categoryKey: key,
           department: val.department || fallback?.department || 'women',
           categoryName: val.categoryName || fallback?.categoryName || key,
           imageUrl: storedImage,
           desktopImageUrl: storedDesktopImage,
+          videoUrl: storedVideo,
+          desktopVideoUrl: storedDesktopVideo,
           kicker: rawKicker,
           title:
             typeof val.title === 'string'

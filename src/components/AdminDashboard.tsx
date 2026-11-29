@@ -112,6 +112,8 @@ import {
   mergeSizeGuideConfig,
 } from '../utils/sizeGuideLogic';
 import { ProductImage } from './ProductImage';
+import { CategoryBannerMedia } from './CategoryBannerMedia';
+import { CategoryBannerVideoControls } from './CategoryBannerVideoControls';
 import {
   compressAndUploadEmailBannerJpg,
   deleteMediaFromR2,
@@ -122,6 +124,24 @@ import {
   uploadVideoFileToR2,
 } from '../utils/imageCompression';
 import { User } from 'firebase/auth';
+
+const DEFAULT_HERO_VIDEO_URL =
+  'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4';
+
+function cleanupReplacedHeroVideo(
+  oldUrl: string | undefined,
+  keepUrls: Array<string | undefined>
+): void {
+  const cleanOld = typeof oldUrl === 'string' ? oldUrl.trim() : '';
+  if (!cleanOld || cleanOld === DEFAULT_HERO_VIDEO_URL) return;
+  const keepSet = new Set(
+    keepUrls
+      .map((u) => (typeof u === 'string' ? u.trim() : ''))
+      .filter(Boolean)
+  );
+  if (keepSet.has(cleanOld)) return;
+  deleteMediaFromR2(cleanOld).catch(() => {});
+}
 
 interface R2ImageUploadButtonProps {
   onUploaded: (url: string) => void;
@@ -708,6 +728,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     label: string;
     imageUrl: string;
     skipImmediateR2Delete?: boolean;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [videoPendingDelete, setVideoPendingDelete] = useState<{
+    label: string;
+    description: string;
     onConfirm: () => Promise<void> | void;
   } | null>(null);
 
@@ -2198,11 +2223,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       updatedAt: new Date().toISOString(),
     };
     if (feedbackLabel) {
-      const oldUrls = [existing.imageUrl, existing.desktopImageUrl]
+      const oldUrls = [
+        existing.imageUrl,
+        existing.desktopImageUrl,
+        existing.videoUrl,
+        existing.desktopVideoUrl,
+      ]
         .map((u) => (typeof u === 'string' ? u.trim() : ''))
         .filter(Boolean);
       const newUrls = new Set(
-        [updatedItem.imageUrl, updatedItem.desktopImageUrl]
+        [
+          updatedItem.imageUrl,
+          updatedItem.desktopImageUrl,
+          updatedItem.videoUrl,
+          updatedItem.desktopVideoUrl,
+        ]
           .map((u) => (typeof u === 'string' ? u.trim() : ''))
           .filter(Boolean)
       );
@@ -5986,26 +6021,76 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           Video&rdquo; is selected
                         </label>
                         {localSiteBanners.homeHeroVideoUrl !==
-                          'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = {
-                                ...localSiteBanners,
-                                homeHeroMediaType: 'video' as const,
-                                homeHeroVideoUrl:
-                                  'https://images.samoweave.com/banners/1793837590618-copy-0698c90b-a323-4c4f-a4f4-b4cc32d2d791.mp4',
-                              };
-                              setLocalSiteBanners(next);
-                              onUpdateSiteBanners(next);
-                              setBannerFeedback(
-                                '✓ Restored Original SAMO Homepage Hero Video'
-                              );
-                            }}
-                            className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
-                          >
-                            Restore Original Video
-                          </button>
+                          DEFAULT_HERO_VIDEO_URL && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const oldUrl = localSiteBanners.homeHeroVideoUrl;
+                                const next = {
+                                  ...localSiteBanners,
+                                  homeHeroMediaType: 'video' as const,
+                                  homeHeroVideoUrl: DEFAULT_HERO_VIDEO_URL,
+                                };
+                                setLocalSiteBanners(next);
+                                onUpdateSiteBanners(next);
+                                cleanupReplacedHeroVideo(oldUrl, [
+                                  DEFAULT_HERO_VIDEO_URL,
+                                  next.homeHeroDesktopVideoUrl,
+                                ]);
+                                setBannerFeedback(
+                                  '✓ Restored Original SAMO Homepage Hero Video'
+                                );
+                              }}
+                              className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
+                            >
+                              Restore Original Video
+                            </button>
+                            {Boolean(
+                              localSiteBanners.homeHeroVideoUrl &&
+                                localSiteBanners.homeHeroVideoUrl.trim()
+                            ) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVideoPendingDelete({
+                                    label: 'Custom Homepage Hero Video',
+                                    description:
+                                      'This will delete your custom Hero Video from storage and restore the default hero configuration.',
+                                    onConfirm: () => {
+                                      const oldUrl =
+                                        localSiteBanners.homeHeroVideoUrl;
+                                      const hasPhoto = Boolean(
+                                        localSiteBanners.homeHeroImageUrl &&
+                                          localSiteBanners.homeHeroImageUrl.trim()
+                                      );
+                                      const next = {
+                                        ...localSiteBanners,
+                                        homeHeroMediaType: hasPhoto
+                                          ? ('image' as const)
+                                          : ('video' as const),
+                                        homeHeroVideoUrl:
+                                          DEFAULT_HERO_VIDEO_URL,
+                                      };
+                                      setLocalSiteBanners(next);
+                                      onUpdateSiteBanners(next);
+                                      cleanupReplacedHeroVideo(oldUrl, [
+                                        DEFAULT_HERO_VIDEO_URL,
+                                        next.homeHeroDesktopVideoUrl,
+                                      ]);
+                                      setBannerFeedback(
+                                        '✓ Deleted custom Homepage Hero Video from R2'
+                                      );
+                                    },
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-md bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3 h-3 shrink-0" />
+                                <span>Delete Video</span>
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
@@ -6023,7 +6108,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         />
                         <R2VideoUploadButton
                           ariaLabel="Upload Homepage Hero Video"
+                          label={
+                            localSiteBanners.homeHeroVideoUrl &&
+                            localSiteBanners.homeHeroVideoUrl.trim()
+                              ? 'Replace Video'
+                              : 'Upload Video'
+                          }
                           onUploaded={(url) => {
+                            const oldUrl = localSiteBanners.homeHeroVideoUrl;
                             const next = {
                               ...localSiteBanners,
                               homeHeroMediaType: 'video' as const,
@@ -6031,6 +6123,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             };
                             setLocalSiteBanners(next);
                             onUpdateSiteBanners(next);
+                            cleanupReplacedHeroVideo(oldUrl, [
+                              url,
+                              next.homeHeroDesktopVideoUrl,
+                            ]);
                             setBannerFeedback(
                               '✓ Uploaded & Activated New Homepage Hero Video'
                             );
@@ -6048,20 +6144,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             localSiteBanners.homeHeroDesktopVideoUrl &&
                               localSiteBanners.homeHeroDesktopVideoUrl.trim()
                           ) && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateSiteBannerField(
-                                  'homeHeroDesktopVideoUrl',
-                                  '',
-                                  'Hero Desktop Video Reset to Same as Mobile',
-                                  true
-                                )
-                              }
-                              className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
-                            >
-                              Reset Desktop to Same as Mobile
-                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const oldDesktopUrl =
+                                    localSiteBanners.homeHeroDesktopVideoUrl;
+                                  updateSiteBannerField(
+                                    'homeHeroDesktopVideoUrl',
+                                    '',
+                                    'Hero Desktop Video Reset to Same as Mobile',
+                                    true
+                                  );
+                                  cleanupReplacedHeroVideo(oldDesktopUrl, [
+                                    localSiteBanners.homeHeroVideoUrl,
+                                  ]);
+                                }}
+                                className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+                              >
+                                Reset Desktop to Same as Mobile
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setVideoPendingDelete({
+                                    label: 'Desktop Homepage Hero Video Override',
+                                    description:
+                                      'This will delete the custom Desktop Hero Video from storage and fall back to the Primary / Mobile Hero Video on desktop.',
+                                    onConfirm: () => {
+                                      const oldDesktopUrl =
+                                        localSiteBanners.homeHeroDesktopVideoUrl;
+                                      updateSiteBannerField(
+                                        'homeHeroDesktopVideoUrl',
+                                        '',
+                                        'Deleted Desktop Hero Video Override',
+                                        true
+                                      );
+                                      cleanupReplacedHeroVideo(oldDesktopUrl, [
+                                        localSiteBanners.homeHeroVideoUrl,
+                                      ]);
+                                    },
+                                  })
+                                }
+                                className="px-2 py-0.5 rounded bg-red-950/60 hover:bg-red-900/70 text-red-200 border border-red-800/70 text-[10px] font-bold uppercase tracking-wider cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3 h-3 shrink-0" />
+                                <span>Delete Desktop Video</span>
+                              </button>
+                            </div>
                           )}
                         </div>
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
@@ -6080,8 +6210,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           />
                           <R2VideoUploadButton
                             ariaLabel="Upload Homepage Desktop Hero Video"
-                            label="Upload Desktop Version (Optional)"
+                            label={
+                              localSiteBanners.homeHeroDesktopVideoUrl &&
+                              localSiteBanners.homeHeroDesktopVideoUrl.trim()
+                                ? 'Replace Desktop Video'
+                                : 'Upload Desktop Version (Optional)'
+                            }
                             onUploaded={(url) => {
+                              const oldDesktopUrl =
+                                localSiteBanners.homeHeroDesktopVideoUrl;
                               const next = {
                                 ...localSiteBanners,
                                 homeHeroMediaType: 'video' as const,
@@ -6089,6 +6226,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               };
                               setLocalSiteBanners(next);
                               onUpdateSiteBanners(next);
+                              cleanupReplacedHeroVideo(oldDesktopUrl, [
+                                url,
+                                next.homeHeroVideoUrl,
+                              ]);
                               setBannerFeedback(
                                 '✓ Uploaded & Activated Desktop Homepage Hero Video'
                               );
@@ -7566,7 +7707,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           Boolean(
                             (bannerCfg.imageUrl && bannerCfg.imageUrl.trim()) ||
                               (bannerCfg.desktopImageUrl &&
-                                bannerCfg.desktopImageUrl.trim())
+                                bannerCfg.desktopImageUrl.trim()) ||
+                              (bannerCfg.videoUrl && bannerCfg.videoUrl.trim()) ||
+                              (bannerCfg.desktopVideoUrl &&
+                                bannerCfg.desktopVideoUrl.trim())
                           );
                         const currentOrderNum = cat.sortOrder ?? idx + 1;
                         const draftVal =
@@ -7870,11 +8014,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                               <div className="sm:col-span-4 aspect-[4/3] rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 relative">
                                 {isBannerActive ? (
-                                  <ProductImage
-                                    src={bannerCfg.imageUrl || bannerCfg.desktopImageUrl || ''}
-                                    desktopSrc={bannerCfg.desktopImageUrl}
+                                  <CategoryBannerMedia
+                                    imageUrl={bannerCfg.imageUrl}
+                                    desktopImageUrl={bannerCfg.desktopImageUrl}
+                                    videoUrl={bannerCfg.videoUrl}
+                                    desktopVideoUrl={bannerCfg.desktopVideoUrl}
                                     alt={`${cat.name} In-Feed Banner`}
-                                    category={cat.name}
+                                    categoryName={cat.name}
+                                    lazyVideo={true}
                                     className="w-full h-full object-cover"
                                   />
                                 ) : (
@@ -7904,7 +8051,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                           enabled: Boolean(
                                             val.trim() ||
                                               (prev.desktopImageUrl &&
-                                                prev.desktopImageUrl.trim())
+                                                prev.desktopImageUrl.trim()) ||
+                                              (prev.videoUrl &&
+                                                prev.videoUrl.trim()) ||
+                                              (prev.desktopVideoUrl &&
+                                                prev.desktopVideoUrl.trim())
                                           ),
                                         })
                                       );
@@ -7947,7 +8098,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       compact={true}
                                       ariaLabel={`Upload banner photo for ${cat.name}`}
                                       label={
-                                        isBannerActive
+                                        bannerCfg.imageUrl &&
+                                        bannerCfg.imageUrl.trim()
                                           ? 'Replace Photo'
                                           : 'Upload Banner'
                                       }
@@ -7967,7 +8119,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     />
                                     {(isBannerActive ||
                                       bannerCfg.imageUrl ||
-                                      bannerCfg.desktopImageUrl) && (
+                                      bannerCfg.desktopImageUrl ||
+                                      bannerCfg.videoUrl ||
+                                      bannerCfg.desktopVideoUrl) && (
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -7979,6 +8133,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               ...prev,
                                               imageUrl: '',
                                               desktopImageUrl: '',
+                                              videoUrl: '',
+                                              desktopVideoUrl: '',
                                               enabled: false,
                                             }),
                                             `Removed banner from ${cat.name} — no banner will appear in this category`
@@ -8021,7 +8177,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             enabled: Boolean(
                                               val.trim() ||
                                                 (prev.imageUrl &&
-                                                  prev.imageUrl.trim())
+                                                  prev.imageUrl.trim()) ||
+                                                (prev.videoUrl &&
+                                                  prev.videoUrl.trim()) ||
+                                                (prev.desktopVideoUrl &&
+                                                  prev.desktopVideoUrl.trim())
                                             ),
                                           })
                                         );
@@ -8077,6 +8237,134 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     </div>
                                   </div>
                                 </div>
+
+                                <CategoryBannerVideoControls
+                                  label={cat.name}
+                                  videoUrl={bannerCfg.videoUrl}
+                                  desktopVideoUrl={bannerCfg.desktopVideoUrl}
+                                  hasImage={Boolean(
+                                    (bannerCfg.imageUrl &&
+                                      bannerCfg.imageUrl.trim()) ||
+                                      (bannerCfg.desktopImageUrl &&
+                                        bannerCfg.desktopImageUrl.trim())
+                                  )}
+                                  onChangeVideoUrl={(val) =>
+                                    updateCategoryBanner(
+                                      bKey,
+                                      'women',
+                                      cat.name,
+                                      (prev) => ({
+                                        ...prev,
+                                        videoUrl: val,
+                                        enabled: Boolean(
+                                          val.trim() ||
+                                            (prev.desktopVideoUrl &&
+                                              prev.desktopVideoUrl.trim()) ||
+                                            (prev.imageUrl &&
+                                              prev.imageUrl.trim()) ||
+                                            (prev.desktopImageUrl &&
+                                              prev.desktopImageUrl.trim())
+                                        ),
+                                      })
+                                    )
+                                  }
+                                  onUploadVideo={(url) =>
+                                    updateCategoryBanner(
+                                      bKey,
+                                      'women',
+                                      cat.name,
+                                      (prev) => ({
+                                        ...prev,
+                                        videoUrl: url,
+                                        enabled: true,
+                                      }),
+                                      `Uploaded new banner video for ${cat.name}`
+                                    )
+                                  }
+                                  onRequestDeleteVideo={() =>
+                                    setVideoPendingDelete({
+                                      label: `${cat.name} In-Feed Banner Video`,
+                                      description: `This will remove the video from ${cat.name} and permanently delete the video file from Cloudflare R2 storage.`,
+                                      onConfirm: () =>
+                                        updateCategoryBanner(
+                                          bKey,
+                                          'women',
+                                          cat.name,
+                                          (prev) => ({
+                                            ...prev,
+                                            videoUrl: '',
+                                            enabled: Boolean(
+                                              (prev.desktopVideoUrl &&
+                                                prev.desktopVideoUrl.trim()) ||
+                                                (prev.imageUrl &&
+                                                  prev.imageUrl.trim()) ||
+                                                (prev.desktopImageUrl &&
+                                                  prev.desktopImageUrl.trim())
+                                            ),
+                                          }),
+                                          `Deleted banner video from ${cat.name}`
+                                        ),
+                                    })
+                                  }
+                                  onChangeDesktopVideoUrl={(val) =>
+                                    updateCategoryBanner(
+                                      bKey,
+                                      'women',
+                                      cat.name,
+                                      (prev) => ({
+                                        ...prev,
+                                        desktopVideoUrl: val,
+                                        enabled: Boolean(
+                                          val.trim() ||
+                                            (prev.videoUrl &&
+                                              prev.videoUrl.trim()) ||
+                                            (prev.imageUrl &&
+                                              prev.imageUrl.trim()) ||
+                                            (prev.desktopImageUrl &&
+                                              prev.desktopImageUrl.trim())
+                                        ),
+                                      })
+                                    )
+                                  }
+                                  onUploadDesktopVideo={(url) =>
+                                    updateCategoryBanner(
+                                      bKey,
+                                      'women',
+                                      cat.name,
+                                      (prev) => ({
+                                        ...prev,
+                                        desktopVideoUrl: url,
+                                        enabled: true,
+                                      }),
+                                      `Uploaded desktop banner video for ${cat.name}`
+                                    )
+                                  }
+                                  onRequestDeleteDesktopVideo={() =>
+                                    setVideoPendingDelete({
+                                      label: `${cat.name} Desktop Banner Video`,
+                                      description: `This will remove the desktop video override from ${cat.name} and permanently delete the video file from Cloudflare R2 storage.`,
+                                      onConfirm: () =>
+                                        updateCategoryBanner(
+                                          bKey,
+                                          'women',
+                                          cat.name,
+                                          (prev) => ({
+                                            ...prev,
+                                            desktopVideoUrl: '',
+                                            enabled: Boolean(
+                                              (prev.videoUrl &&
+                                                prev.videoUrl.trim()) ||
+                                                (prev.imageUrl &&
+                                                  prev.imageUrl.trim()) ||
+                                                (prev.desktopImageUrl &&
+                                                  prev.desktopImageUrl.trim())
+                                            ),
+                                          }),
+                                          `Deleted desktop banner video from ${cat.name}`
+                                        ),
+                                    })
+                                  }
+                                />
                               </div>
                             </div>
                           </div>
@@ -8101,7 +8389,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         Boolean(
                           (bannerCfg.imageUrl && bannerCfg.imageUrl.trim()) ||
                             (bannerCfg.desktopImageUrl &&
-                              bannerCfg.desktopImageUrl.trim())
+                              bannerCfg.desktopImageUrl.trim()) ||
+                            (bannerCfg.videoUrl && bannerCfg.videoUrl.trim()) ||
+                            (bannerCfg.desktopVideoUrl &&
+                              bannerCfg.desktopVideoUrl.trim())
                         );
 
                       return (
@@ -8181,11 +8472,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                             <div className="sm:col-span-4 aspect-[4/3] rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 relative">
                               {isBannerActive ? (
-                                <ProductImage
-                                  src={bannerCfg.imageUrl || bannerCfg.desktopImageUrl || ''}
-                                  desktopSrc={bannerCfg.desktopImageUrl}
+                                <CategoryBannerMedia
+                                  imageUrl={bannerCfg.imageUrl}
+                                  desktopImageUrl={bannerCfg.desktopImageUrl}
+                                  videoUrl={bannerCfg.videoUrl}
+                                  desktopVideoUrl={bannerCfg.desktopVideoUrl}
                                   alt={`${catDisplayName} In-Feed Banner`}
-                                  category="Fur"
+                                  categoryName="Fur"
+                                  lazyVideo={true}
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
@@ -8215,7 +8509,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         enabled: Boolean(
                                           val.trim() ||
                                             (prev.desktopImageUrl &&
-                                              prev.desktopImageUrl.trim())
+                                              prev.desktopImageUrl.trim()) ||
+                                            (prev.videoUrl &&
+                                              prev.videoUrl.trim()) ||
+                                            (prev.desktopVideoUrl &&
+                                              prev.desktopVideoUrl.trim())
                                         ),
                                       })
                                     );
@@ -8258,7 +8556,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     compact={true}
                                     ariaLabel={`Upload banner photo for ${catDisplayName}`}
                                     label={
-                                      isBannerActive
+                                      bannerCfg.imageUrl &&
+                                      bannerCfg.imageUrl.trim()
                                         ? 'Replace Photo'
                                         : 'Upload Banner'
                                     }
@@ -8278,7 +8577,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   />
                                   {(isBannerActive ||
                                     bannerCfg.imageUrl ||
-                                    bannerCfg.desktopImageUrl) && (
+                                    bannerCfg.desktopImageUrl ||
+                                    bannerCfg.videoUrl ||
+                                    bannerCfg.desktopVideoUrl) && (
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -8290,6 +8591,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             ...prev,
                                             imageUrl: '',
                                             desktopImageUrl: '',
+                                            videoUrl: '',
+                                            desktopVideoUrl: '',
                                             enabled: false,
                                           }),
                                           `Removed banner from ${catDisplayName} — no banner will appear in this category`
@@ -8332,7 +8635,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                           enabled: Boolean(
                                             val.trim() ||
                                               (prev.imageUrl &&
-                                                prev.imageUrl.trim())
+                                                prev.imageUrl.trim()) ||
+                                              (prev.videoUrl &&
+                                                prev.videoUrl.trim()) ||
+                                              (prev.desktopVideoUrl &&
+                                                prev.desktopVideoUrl.trim())
                                           ),
                                         })
                                       );
@@ -8388,6 +8695,134 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </div>
                                 </div>
                               </div>
+
+                              <CategoryBannerVideoControls
+                                label={catDisplayName}
+                                videoUrl={bannerCfg.videoUrl}
+                                desktopVideoUrl={bannerCfg.desktopVideoUrl}
+                                hasImage={Boolean(
+                                  (bannerCfg.imageUrl &&
+                                    bannerCfg.imageUrl.trim()) ||
+                                    (bannerCfg.desktopImageUrl &&
+                                      bannerCfg.desktopImageUrl.trim())
+                                )}
+                                onChangeVideoUrl={(val) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      videoUrl: val,
+                                      enabled: Boolean(
+                                        val.trim() ||
+                                          (prev.desktopVideoUrl &&
+                                            prev.desktopVideoUrl.trim()) ||
+                                          (prev.imageUrl &&
+                                            prev.imageUrl.trim()) ||
+                                          (prev.desktopImageUrl &&
+                                            prev.desktopImageUrl.trim())
+                                      ),
+                                    })
+                                  )
+                                }
+                                onUploadVideo={(url) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      videoUrl: url,
+                                      enabled: true,
+                                    }),
+                                    `Uploaded new banner video for ${catDisplayName}`
+                                  )
+                                }
+                                onRequestDeleteVideo={() =>
+                                  setVideoPendingDelete({
+                                    label: `${catDisplayName} In-Feed Banner Video`,
+                                    description: `This will remove the video from ${catDisplayName} and permanently delete the video file from Cloudflare R2 storage.`,
+                                    onConfirm: () =>
+                                      updateCategoryBanner(
+                                        bKey,
+                                        'collection',
+                                        catDisplayName,
+                                        (prev) => ({
+                                          ...prev,
+                                          videoUrl: '',
+                                          enabled: Boolean(
+                                            (prev.desktopVideoUrl &&
+                                              prev.desktopVideoUrl.trim()) ||
+                                              (prev.imageUrl &&
+                                                prev.imageUrl.trim()) ||
+                                              (prev.desktopImageUrl &&
+                                                prev.desktopImageUrl.trim())
+                                          ),
+                                        }),
+                                        `Deleted banner video from ${catDisplayName}`
+                                      ),
+                                  })
+                                }
+                                onChangeDesktopVideoUrl={(val) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      desktopVideoUrl: val,
+                                      enabled: Boolean(
+                                        val.trim() ||
+                                          (prev.videoUrl &&
+                                            prev.videoUrl.trim()) ||
+                                          (prev.imageUrl &&
+                                            prev.imageUrl.trim()) ||
+                                          (prev.desktopImageUrl &&
+                                            prev.desktopImageUrl.trim())
+                                      ),
+                                    })
+                                  )
+                                }
+                                onUploadDesktopVideo={(url) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      desktopVideoUrl: url,
+                                      enabled: true,
+                                    }),
+                                    `Uploaded desktop banner video for ${catDisplayName}`
+                                  )
+                                }
+                                onRequestDeleteDesktopVideo={() =>
+                                  setVideoPendingDelete({
+                                    label: `${catDisplayName} Desktop Banner Video`,
+                                    description: `This will remove the desktop video override from ${catDisplayName} and permanently delete the video file from Cloudflare R2 storage.`,
+                                    onConfirm: () =>
+                                      updateCategoryBanner(
+                                        bKey,
+                                        'collection',
+                                        catDisplayName,
+                                        (prev) => ({
+                                          ...prev,
+                                          desktopVideoUrl: '',
+                                          enabled: Boolean(
+                                            (prev.videoUrl &&
+                                              prev.videoUrl.trim()) ||
+                                              (prev.imageUrl &&
+                                                prev.imageUrl.trim()) ||
+                                              (prev.desktopImageUrl &&
+                                                prev.desktopImageUrl.trim())
+                                          ),
+                                        }),
+                                        `Deleted desktop banner video from ${catDisplayName}`
+                                      ),
+                                  })
+                                }
+                              />
                             </div>
                           </div>
                         </div>
@@ -8411,7 +8846,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         Boolean(
                           (bannerCfg.imageUrl && bannerCfg.imageUrl.trim()) ||
                             (bannerCfg.desktopImageUrl &&
-                              bannerCfg.desktopImageUrl.trim())
+                              bannerCfg.desktopImageUrl.trim()) ||
+                            (bannerCfg.videoUrl && bannerCfg.videoUrl.trim()) ||
+                            (bannerCfg.desktopVideoUrl &&
+                              bannerCfg.desktopVideoUrl.trim())
                         );
 
                       return (
@@ -8494,11 +8932,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                             <div className="sm:col-span-4 aspect-[4/3] rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 relative">
                               {isBannerActive ? (
-                                <ProductImage
-                                  src={bannerCfg.imageUrl || bannerCfg.desktopImageUrl || ''}
-                                  desktopSrc={bannerCfg.desktopImageUrl}
+                                <CategoryBannerMedia
+                                  imageUrl={bannerCfg.imageUrl}
+                                  desktopImageUrl={bannerCfg.desktopImageUrl}
+                                  videoUrl={bannerCfg.videoUrl}
+                                  desktopVideoUrl={bannerCfg.desktopVideoUrl}
                                   alt={`${catDisplayName} In-Feed Banner`}
-                                  category="Bags"
+                                  categoryName="Bags"
+                                  lazyVideo={true}
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
@@ -8528,7 +8969,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         enabled: Boolean(
                                           val.trim() ||
                                             (prev.desktopImageUrl &&
-                                              prev.desktopImageUrl.trim())
+                                              prev.desktopImageUrl.trim()) ||
+                                            (prev.videoUrl &&
+                                              prev.videoUrl.trim()) ||
+                                            (prev.desktopVideoUrl &&
+                                              prev.desktopVideoUrl.trim())
                                         ),
                                       })
                                     );
@@ -8571,7 +9016,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     compact={true}
                                     ariaLabel={`Upload banner photo for ${catDisplayName}`}
                                     label={
-                                      isBannerActive
+                                      bannerCfg.imageUrl &&
+                                      bannerCfg.imageUrl.trim()
                                         ? 'Replace Photo'
                                         : 'Upload Banner'
                                     }
@@ -8591,7 +9037,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   />
                                   {(isBannerActive ||
                                     bannerCfg.imageUrl ||
-                                    bannerCfg.desktopImageUrl) && (
+                                    bannerCfg.desktopImageUrl ||
+                                    bannerCfg.videoUrl ||
+                                    bannerCfg.desktopVideoUrl) && (
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -8603,6 +9051,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             ...prev,
                                             imageUrl: '',
                                             desktopImageUrl: '',
+                                            videoUrl: '',
+                                            desktopVideoUrl: '',
                                             enabled: false,
                                           }),
                                           `Removed banner from ${catDisplayName} — no banner will appear in this category`
@@ -8645,7 +9095,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                           enabled: Boolean(
                                             val.trim() ||
                                               (prev.imageUrl &&
-                                                prev.imageUrl.trim())
+                                                prev.imageUrl.trim()) ||
+                                              (prev.videoUrl &&
+                                                prev.videoUrl.trim()) ||
+                                              (prev.desktopVideoUrl &&
+                                                prev.desktopVideoUrl.trim())
                                           ),
                                         })
                                       );
@@ -8701,6 +9155,134 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </div>
                                 </div>
                               </div>
+
+                              <CategoryBannerVideoControls
+                                label={catDisplayName}
+                                videoUrl={bannerCfg.videoUrl}
+                                desktopVideoUrl={bannerCfg.desktopVideoUrl}
+                                hasImage={Boolean(
+                                  (bannerCfg.imageUrl &&
+                                    bannerCfg.imageUrl.trim()) ||
+                                    (bannerCfg.desktopImageUrl &&
+                                      bannerCfg.desktopImageUrl.trim())
+                                )}
+                                onChangeVideoUrl={(val) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      videoUrl: val,
+                                      enabled: Boolean(
+                                        val.trim() ||
+                                          (prev.desktopVideoUrl &&
+                                            prev.desktopVideoUrl.trim()) ||
+                                          (prev.imageUrl &&
+                                            prev.imageUrl.trim()) ||
+                                          (prev.desktopImageUrl &&
+                                            prev.desktopImageUrl.trim())
+                                      ),
+                                    })
+                                  )
+                                }
+                                onUploadVideo={(url) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      videoUrl: url,
+                                      enabled: true,
+                                    }),
+                                    `Uploaded new banner video for ${catDisplayName}`
+                                  )
+                                }
+                                onRequestDeleteVideo={() =>
+                                  setVideoPendingDelete({
+                                    label: `${catDisplayName} In-Feed Banner Video`,
+                                    description: `This will remove the video from ${catDisplayName} and permanently delete the video file from Cloudflare R2 storage.`,
+                                    onConfirm: () =>
+                                      updateCategoryBanner(
+                                        bKey,
+                                        'collection',
+                                        catDisplayName,
+                                        (prev) => ({
+                                          ...prev,
+                                          videoUrl: '',
+                                          enabled: Boolean(
+                                            (prev.desktopVideoUrl &&
+                                              prev.desktopVideoUrl.trim()) ||
+                                              (prev.imageUrl &&
+                                                prev.imageUrl.trim()) ||
+                                              (prev.desktopImageUrl &&
+                                                prev.desktopImageUrl.trim())
+                                          ),
+                                        }),
+                                        `Deleted banner video from ${catDisplayName}`
+                                      ),
+                                  })
+                                }
+                                onChangeDesktopVideoUrl={(val) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      desktopVideoUrl: val,
+                                      enabled: Boolean(
+                                        val.trim() ||
+                                          (prev.videoUrl &&
+                                            prev.videoUrl.trim()) ||
+                                          (prev.imageUrl &&
+                                            prev.imageUrl.trim()) ||
+                                          (prev.desktopImageUrl &&
+                                            prev.desktopImageUrl.trim())
+                                      ),
+                                    })
+                                  )
+                                }
+                                onUploadDesktopVideo={(url) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      desktopVideoUrl: url,
+                                      enabled: true,
+                                    }),
+                                    `Uploaded desktop banner video for ${catDisplayName}`
+                                  )
+                                }
+                                onRequestDeleteDesktopVideo={() =>
+                                  setVideoPendingDelete({
+                                    label: `${catDisplayName} Desktop Banner Video`,
+                                    description: `This will remove the desktop video override from ${catDisplayName} and permanently delete the video file from Cloudflare R2 storage.`,
+                                    onConfirm: () =>
+                                      updateCategoryBanner(
+                                        bKey,
+                                        'collection',
+                                        catDisplayName,
+                                        (prev) => ({
+                                          ...prev,
+                                          desktopVideoUrl: '',
+                                          enabled: Boolean(
+                                            (prev.videoUrl &&
+                                              prev.videoUrl.trim()) ||
+                                              (prev.imageUrl &&
+                                                prev.imageUrl.trim()) ||
+                                              (prev.desktopImageUrl &&
+                                                prev.desktopImageUrl.trim())
+                                          ),
+                                        }),
+                                        `Deleted desktop banner video from ${catDisplayName}`
+                                      ),
+                                  })
+                                }
+                              />
                             </div>
                           </div>
                         </div>
@@ -8777,7 +9359,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           Boolean(
                             (bannerCfg.imageUrl && bannerCfg.imageUrl.trim()) ||
                               (bannerCfg.desktopImageUrl &&
-                                bannerCfg.desktopImageUrl.trim())
+                                bannerCfg.desktopImageUrl.trim()) ||
+                              (bannerCfg.videoUrl && bannerCfg.videoUrl.trim()) ||
+                              (bannerCfg.desktopVideoUrl &&
+                                bannerCfg.desktopVideoUrl.trim())
                           );
                         const currentOrderNum = cat.sortOrder ?? idx + 1;
                         const draftVal =
@@ -9080,11 +9665,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                               <div className="sm:col-span-4 aspect-[4/3] rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 relative">
                                 {isBannerActive ? (
-                                  <ProductImage
-                                    src={bannerCfg.imageUrl || bannerCfg.desktopImageUrl || ''}
-                                    desktopSrc={bannerCfg.desktopImageUrl}
+                                  <CategoryBannerMedia
+                                    imageUrl={bannerCfg.imageUrl}
+                                    desktopImageUrl={bannerCfg.desktopImageUrl}
+                                    videoUrl={bannerCfg.videoUrl}
+                                    desktopVideoUrl={bannerCfg.desktopVideoUrl}
                                     alt={`${cat.name} In-Feed Banner`}
-                                    category={cat.name}
+                                    categoryName={cat.name}
+                                    lazyVideo={true}
                                     className="w-full h-full object-cover"
                                   />
                                 ) : (
@@ -9114,7 +9702,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                           enabled: Boolean(
                                             val.trim() ||
                                               (prev.desktopImageUrl &&
-                                                prev.desktopImageUrl.trim())
+                                                prev.desktopImageUrl.trim()) ||
+                                              (prev.videoUrl &&
+                                                prev.videoUrl.trim()) ||
+                                              (prev.desktopVideoUrl &&
+                                                prev.desktopVideoUrl.trim())
                                           ),
                                         })
                                       );
@@ -9157,7 +9749,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       compact={true}
                                       ariaLabel={`Upload banner photo for ${cat.name}`}
                                       label={
-                                        isBannerActive
+                                        bannerCfg.imageUrl &&
+                                        bannerCfg.imageUrl.trim()
                                           ? 'Replace Photo'
                                           : 'Upload Banner'
                                       }
@@ -9177,7 +9770,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     />
                                     {(isBannerActive ||
                                       bannerCfg.imageUrl ||
-                                      bannerCfg.desktopImageUrl) && (
+                                      bannerCfg.desktopImageUrl ||
+                                      bannerCfg.videoUrl ||
+                                      bannerCfg.desktopVideoUrl) && (
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -9189,6 +9784,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               ...prev,
                                               imageUrl: '',
                                               desktopImageUrl: '',
+                                              videoUrl: '',
+                                              desktopVideoUrl: '',
                                               enabled: false,
                                             }),
                                             `Removed banner from ${cat.name} — no banner will appear in this category`
@@ -9231,7 +9828,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             enabled: Boolean(
                                               val.trim() ||
                                                 (prev.imageUrl &&
-                                                  prev.imageUrl.trim())
+                                                  prev.imageUrl.trim()) ||
+                                                (prev.videoUrl &&
+                                                  prev.videoUrl.trim()) ||
+                                                (prev.desktopVideoUrl &&
+                                                  prev.desktopVideoUrl.trim())
                                             ),
                                           })
                                         );
@@ -9287,6 +9888,134 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     </div>
                                   </div>
                                 </div>
+
+                                <CategoryBannerVideoControls
+                                  label={cat.name}
+                                  videoUrl={bannerCfg.videoUrl}
+                                  desktopVideoUrl={bannerCfg.desktopVideoUrl}
+                                  hasImage={Boolean(
+                                    (bannerCfg.imageUrl &&
+                                      bannerCfg.imageUrl.trim()) ||
+                                      (bannerCfg.desktopImageUrl &&
+                                        bannerCfg.desktopImageUrl.trim())
+                                  )}
+                                  onChangeVideoUrl={(val) =>
+                                    updateCategoryBanner(
+                                      bKey,
+                                      'kids',
+                                      cat.name,
+                                      (prev) => ({
+                                        ...prev,
+                                        videoUrl: val,
+                                        enabled: Boolean(
+                                          val.trim() ||
+                                            (prev.desktopVideoUrl &&
+                                              prev.desktopVideoUrl.trim()) ||
+                                            (prev.imageUrl &&
+                                              prev.imageUrl.trim()) ||
+                                            (prev.desktopImageUrl &&
+                                              prev.desktopImageUrl.trim())
+                                        ),
+                                      })
+                                    )
+                                  }
+                                  onUploadVideo={(url) =>
+                                    updateCategoryBanner(
+                                      bKey,
+                                      'kids',
+                                      cat.name,
+                                      (prev) => ({
+                                        ...prev,
+                                        videoUrl: url,
+                                        enabled: true,
+                                      }),
+                                      `Uploaded new banner video for ${cat.name}`
+                                    )
+                                  }
+                                  onRequestDeleteVideo={() =>
+                                    setVideoPendingDelete({
+                                      label: `${cat.name} In-Feed Banner Video`,
+                                      description: `This will remove the video from ${cat.name} and permanently delete the video file from Cloudflare R2 storage.`,
+                                      onConfirm: () =>
+                                        updateCategoryBanner(
+                                          bKey,
+                                          'kids',
+                                          cat.name,
+                                          (prev) => ({
+                                            ...prev,
+                                            videoUrl: '',
+                                            enabled: Boolean(
+                                              (prev.desktopVideoUrl &&
+                                                prev.desktopVideoUrl.trim()) ||
+                                                (prev.imageUrl &&
+                                                  prev.imageUrl.trim()) ||
+                                                (prev.desktopImageUrl &&
+                                                  prev.desktopImageUrl.trim())
+                                            ),
+                                          }),
+                                          `Deleted banner video from ${cat.name}`
+                                        ),
+                                    })
+                                  }
+                                  onChangeDesktopVideoUrl={(val) =>
+                                    updateCategoryBanner(
+                                      bKey,
+                                      'kids',
+                                      cat.name,
+                                      (prev) => ({
+                                        ...prev,
+                                        desktopVideoUrl: val,
+                                        enabled: Boolean(
+                                          val.trim() ||
+                                            (prev.videoUrl &&
+                                              prev.videoUrl.trim()) ||
+                                            (prev.imageUrl &&
+                                              prev.imageUrl.trim()) ||
+                                            (prev.desktopImageUrl &&
+                                              prev.desktopImageUrl.trim())
+                                        ),
+                                      })
+                                    )
+                                  }
+                                  onUploadDesktopVideo={(url) =>
+                                    updateCategoryBanner(
+                                      bKey,
+                                      'kids',
+                                      cat.name,
+                                      (prev) => ({
+                                        ...prev,
+                                        desktopVideoUrl: url,
+                                        enabled: true,
+                                      }),
+                                      `Uploaded desktop banner video for ${cat.name}`
+                                    )
+                                  }
+                                  onRequestDeleteDesktopVideo={() =>
+                                    setVideoPendingDelete({
+                                      label: `${cat.name} Desktop Banner Video`,
+                                      description: `This will remove the desktop video override from ${cat.name} and permanently delete the video file from Cloudflare R2 storage.`,
+                                      onConfirm: () =>
+                                        updateCategoryBanner(
+                                          bKey,
+                                          'kids',
+                                          cat.name,
+                                          (prev) => ({
+                                            ...prev,
+                                            desktopVideoUrl: '',
+                                            enabled: Boolean(
+                                              (prev.videoUrl &&
+                                                prev.videoUrl.trim()) ||
+                                                (prev.imageUrl &&
+                                                  prev.imageUrl.trim()) ||
+                                                (prev.desktopImageUrl &&
+                                                  prev.desktopImageUrl.trim())
+                                            ),
+                                          }),
+                                          `Deleted desktop banner video from ${cat.name}`
+                                        ),
+                                    })
+                                  }
+                                />
                               </div>
                             </div>
                           </div>
@@ -9311,7 +10040,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         Boolean(
                           (bannerCfg.imageUrl && bannerCfg.imageUrl.trim()) ||
                             (bannerCfg.desktopImageUrl &&
-                              bannerCfg.desktopImageUrl.trim())
+                              bannerCfg.desktopImageUrl.trim()) ||
+                            (bannerCfg.videoUrl && bannerCfg.videoUrl.trim()) ||
+                            (bannerCfg.desktopVideoUrl &&
+                              bannerCfg.desktopVideoUrl.trim())
                         );
 
                       return (
@@ -9391,11 +10123,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                             <div className="sm:col-span-4 aspect-[4/3] rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 relative">
                               {isBannerActive ? (
-                                <ProductImage
-                                  src={bannerCfg.imageUrl || bannerCfg.desktopImageUrl || ''}
-                                  desktopSrc={bannerCfg.desktopImageUrl}
+                                <CategoryBannerMedia
+                                  imageUrl={bannerCfg.imageUrl}
+                                  desktopImageUrl={bannerCfg.desktopImageUrl}
+                                  videoUrl={bannerCfg.videoUrl}
+                                  desktopVideoUrl={bannerCfg.desktopVideoUrl}
                                   alt={`${catDisplayName} In-Feed Banner`}
-                                  category="MINIS 1 To 5"
+                                  categoryName="MINIS 1 To 5"
+                                  lazyVideo={true}
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
@@ -9425,7 +10160,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         enabled: Boolean(
                                           val.trim() ||
                                             (prev.desktopImageUrl &&
-                                              prev.desktopImageUrl.trim())
+                                              prev.desktopImageUrl.trim()) ||
+                                            (prev.videoUrl &&
+                                              prev.videoUrl.trim()) ||
+                                            (prev.desktopVideoUrl &&
+                                              prev.desktopVideoUrl.trim())
                                         ),
                                       })
                                     );
@@ -9468,7 +10207,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     compact={true}
                                     ariaLabel={`Upload banner photo for ${catDisplayName}`}
                                     label={
-                                      isBannerActive
+                                      bannerCfg.imageUrl &&
+                                      bannerCfg.imageUrl.trim()
                                         ? 'Replace Photo'
                                         : 'Upload Banner'
                                     }
@@ -9488,7 +10228,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   />
                                   {(isBannerActive ||
                                     bannerCfg.imageUrl ||
-                                    bannerCfg.desktopImageUrl) && (
+                                    bannerCfg.desktopImageUrl ||
+                                    bannerCfg.videoUrl ||
+                                    bannerCfg.desktopVideoUrl) && (
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -9500,6 +10242,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             ...prev,
                                             imageUrl: '',
                                             desktopImageUrl: '',
+                                            videoUrl: '',
+                                            desktopVideoUrl: '',
                                             enabled: false,
                                           }),
                                           `Removed banner from ${catDisplayName} — no banner will appear in this category`
@@ -9542,7 +10286,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                           enabled: Boolean(
                                             val.trim() ||
                                               (prev.imageUrl &&
-                                                prev.imageUrl.trim())
+                                                prev.imageUrl.trim()) ||
+                                              (prev.videoUrl &&
+                                                prev.videoUrl.trim()) ||
+                                              (prev.desktopVideoUrl &&
+                                                prev.desktopVideoUrl.trim())
                                           ),
                                         })
                                       );
@@ -9598,6 +10346,134 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </div>
                                 </div>
                               </div>
+
+                              <CategoryBannerVideoControls
+                                label={catDisplayName}
+                                videoUrl={bannerCfg.videoUrl}
+                                desktopVideoUrl={bannerCfg.desktopVideoUrl}
+                                hasImage={Boolean(
+                                  (bannerCfg.imageUrl &&
+                                    bannerCfg.imageUrl.trim()) ||
+                                    (bannerCfg.desktopImageUrl &&
+                                      bannerCfg.desktopImageUrl.trim())
+                                )}
+                                onChangeVideoUrl={(val) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      videoUrl: val,
+                                      enabled: Boolean(
+                                        val.trim() ||
+                                          (prev.desktopVideoUrl &&
+                                            prev.desktopVideoUrl.trim()) ||
+                                          (prev.imageUrl &&
+                                            prev.imageUrl.trim()) ||
+                                          (prev.desktopImageUrl &&
+                                            prev.desktopImageUrl.trim())
+                                      ),
+                                    })
+                                  )
+                                }
+                                onUploadVideo={(url) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      videoUrl: url,
+                                      enabled: true,
+                                    }),
+                                    `Uploaded new banner video for ${catDisplayName}`
+                                  )
+                                }
+                                onRequestDeleteVideo={() =>
+                                  setVideoPendingDelete({
+                                    label: `${catDisplayName} In-Feed Banner Video`,
+                                    description: `This will remove the video from ${catDisplayName} and permanently delete the video file from Cloudflare R2 storage.`,
+                                    onConfirm: () =>
+                                      updateCategoryBanner(
+                                        bKey,
+                                        'collection',
+                                        catDisplayName,
+                                        (prev) => ({
+                                          ...prev,
+                                          videoUrl: '',
+                                          enabled: Boolean(
+                                            (prev.desktopVideoUrl &&
+                                              prev.desktopVideoUrl.trim()) ||
+                                              (prev.imageUrl &&
+                                                prev.imageUrl.trim()) ||
+                                              (prev.desktopImageUrl &&
+                                                prev.desktopImageUrl.trim())
+                                          ),
+                                        }),
+                                        `Deleted banner video from ${catDisplayName}`
+                                      ),
+                                  })
+                                }
+                                onChangeDesktopVideoUrl={(val) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      desktopVideoUrl: val,
+                                      enabled: Boolean(
+                                        val.trim() ||
+                                          (prev.videoUrl &&
+                                            prev.videoUrl.trim()) ||
+                                          (prev.imageUrl &&
+                                            prev.imageUrl.trim()) ||
+                                          (prev.desktopImageUrl &&
+                                            prev.desktopImageUrl.trim())
+                                      ),
+                                    })
+                                  )
+                                }
+                                onUploadDesktopVideo={(url) =>
+                                  updateCategoryBanner(
+                                    bKey,
+                                    'collection',
+                                    catDisplayName,
+                                    (prev) => ({
+                                      ...prev,
+                                      desktopVideoUrl: url,
+                                      enabled: true,
+                                    }),
+                                    `Uploaded desktop banner video for ${catDisplayName}`
+                                  )
+                                }
+                                onRequestDeleteDesktopVideo={() =>
+                                  setVideoPendingDelete({
+                                    label: `${catDisplayName} Desktop Banner Video`,
+                                    description: `This will remove the desktop video override from ${catDisplayName} and permanently delete the video file from Cloudflare R2 storage.`,
+                                    onConfirm: () =>
+                                      updateCategoryBanner(
+                                        bKey,
+                                        'collection',
+                                        catDisplayName,
+                                        (prev) => ({
+                                          ...prev,
+                                          desktopVideoUrl: '',
+                                          enabled: Boolean(
+                                            (prev.videoUrl &&
+                                              prev.videoUrl.trim()) ||
+                                              (prev.imageUrl &&
+                                                prev.imageUrl.trim()) ||
+                                              (prev.desktopImageUrl &&
+                                                prev.desktopImageUrl.trim())
+                                          ),
+                                        }),
+                                        `Deleted desktop banner video from ${catDisplayName}`
+                                      ),
+                                  })
+                                }
+                              />
                             </div>
                           </div>
                         </div>
@@ -11636,6 +12512,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
               >
                 Yes, Delete Image
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          POP-UP MODAL 1B-VIDEO: DELETE VIDEO CONFIRMATION ("Are you sure?")
+         ========================================================================= */}
+      {videoPendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-video-confirm-title"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-[#18181C] border border-zinc-700 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-full bg-red-950/80 border border-red-800 text-red-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3
+                  id="delete-video-confirm-title"
+                  className="text-base font-bold text-white"
+                >
+                  Are you sure you want to delete this video?
+                </h3>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  You are about to delete{' '}
+                  <strong className="text-white">
+                    {videoPendingDelete.label}
+                  </strong>
+                  . {videoPendingDelete.description}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setVideoPendingDelete(null)}
+                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = videoPendingDelete;
+                  setVideoPendingDelete(null);
+                  await target.onConfirm();
+                }}
+                className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Yes, Delete Video
               </button>
             </div>
           </div>

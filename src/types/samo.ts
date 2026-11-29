@@ -232,6 +232,8 @@ export interface CategoryBannerConfig {
   categoryName: string;
   imageUrl: string;
   desktopImageUrl?: string;
+  videoUrl?: string;
+  desktopVideoUrl?: string;
   kicker?: string;
   title?: string;
   enabled: boolean;

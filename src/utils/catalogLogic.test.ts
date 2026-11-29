@@ -3141,3 +3141,40 @@ test('mergeMaterialsList merges prebuilt and custom materials while excluding de
   const allDeleted = mergeMaterialsList([], [...PREBUILT_MATERIALS]);
   assert.equal(allDeleted.length, 0);
 });
+
+test('mergeSiteBannersConfig preserves videoUrl and desktopVideoUrl on category banners', () => {
+  const merged = mergeSiteBannersConfig(
+    {
+      categoryBanners: {
+        'women:jacket': {
+          categoryKey: 'women:jacket',
+          department: 'women',
+          categoryName: 'Jacket',
+          imageUrl: 'https://images.samoweave.com/banners/jacket-thumb.jpg',
+          desktopImageUrl: '',
+          videoUrl: '  https://images.samoweave.com/banners/jacket-mobile.mp4  ',
+          desktopVideoUrl: 'https://images.samoweave.com/banners/jacket-desktop.mp4',
+          enabled: true,
+          insertAfterCount: 4,
+        },
+      },
+    },
+    INITIAL_CATEGORIES
+  );
+
+  const jacketBanner = merged.categoryBanners['women:jacket'];
+  assert.ok(jacketBanner);
+  assert.equal(
+    jacketBanner.videoUrl,
+    'https://images.samoweave.com/banners/jacket-mobile.mp4'
+  );
+  assert.equal(
+    jacketBanner.desktopVideoUrl,
+    'https://images.samoweave.com/banners/jacket-desktop.mp4'
+  );
+  assert.equal(
+    jacketBanner.imageUrl,
+    'https://images.samoweave.com/banners/jacket-thumb.jpg'
+  );
+});
+

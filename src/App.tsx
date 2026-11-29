@@ -112,6 +112,7 @@ import {
 import { Navbar } from './components/Navbar';
 import { HeroVideoSection } from './components/HeroVideoSection';
 import { ProductImage } from './components/ProductImage';
+import { CategoryBannerMedia } from './components/CategoryBannerMedia';
 import { CatalogProductCard } from './components/CatalogProductCard';
 import { ProductModal } from './components/ProductModal';
 import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
@@ -3700,15 +3701,18 @@ export default function App() {
   ]);
 
   const categoryBannerSplitIndex = useMemo(() => {
-    const hasBannerImage = Boolean(
+    const hasBannerMedia = Boolean(
       (activeCategoryBanner?.imageUrl && activeCategoryBanner.imageUrl.trim()) ||
         (activeCategoryBanner?.desktopImageUrl &&
-          activeCategoryBanner.desktopImageUrl.trim())
+          activeCategoryBanner.desktopImageUrl.trim()) ||
+        (activeCategoryBanner?.videoUrl && activeCategoryBanner.videoUrl.trim()) ||
+        (activeCategoryBanner?.desktopVideoUrl &&
+          activeCategoryBanner.desktopVideoUrl.trim())
     );
     if (
       !activeCategoryBanner ||
       !activeCategoryBanner.enabled ||
-      !hasBannerImage ||
+      !hasBannerMedia ||
       displayedProducts.length === 0
     ) {
       return -1;
@@ -4645,21 +4649,22 @@ export default function App() {
                             />
                           ))}
 
-                        {/* Full-Width Mid-Category Editorial Image Banner (Managed in /admin) */}
+                        {/* Full-Width Mid-Category Editorial Image/Video Banner (Managed in /admin) */}
                         <div
                           data-testid="category-infeed-banner"
-                          className="col-span-2 lg:col-span-4 my-2 relative w-full h-[40.5vh] min-h-[276px] sm:h-[49vh] lg:h-[51.5vh] lg:min-h-[340px] lg:max-h-[538px] bg-zinc-950 overflow-hidden border-y border-zinc-950"
+                          className="col-span-2 lg:col-span-4 my-2 relative w-full h-[40.5vh] min-h-[276px] sm:h-[49vh] lg:h-[57vh] lg:min-h-[375px] lg:max-h-[592px] bg-zinc-950 overflow-hidden border-y border-zinc-950"
                         >
                           <div className="h-full w-full opacity-90">
-                            <ProductImage
-                              src={activeCategoryBanner.imageUrl}
-                              desktopSrc={activeCategoryBanner.desktopImageUrl}
+                            <CategoryBannerMedia
+                              imageUrl={activeCategoryBanner.imageUrl}
+                              desktopImageUrl={activeCategoryBanner.desktopImageUrl}
+                              videoUrl={activeCategoryBanner.videoUrl}
+                              desktopVideoUrl={activeCategoryBanner.desktopVideoUrl}
                               alt={
                                 activeCategoryBanner.title ||
                                 `${activeCategoryBanner.categoryName} Editorial`
                               }
-                              category={activeCategoryBanner.categoryName}
-                              styleType="Fine Leather"
+                              categoryName={activeCategoryBanner.categoryName}
                               className="h-full w-full object-cover object-center"
                             />
                           </div>
@@ -4909,7 +4914,7 @@ export default function App() {
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Enter client email..."
-                  className="w-full max-w-sm lg:max-w-none h-10 sm:h-9 px-3.5 rounded-[6px] text-[16px] sm:text-[11px] placeholder:text-[11px] placeholder:text-zinc-500 bg-white/95 focus:bg-white text-zinc-950 border border-zinc-400/90 focus:border-zinc-950 focus:outline-none transition-colors"
+                  className="block w-full max-w-sm lg:max-w-none h-10 sm:h-9 px-3.5 rounded-[6px] text-[16px] sm:text-[11px] placeholder:text-[11px] placeholder:text-zinc-500 bg-white/95 focus:bg-white text-zinc-950 border border-zinc-400/90 focus:border-zinc-950 focus:outline-none transition-colors"
                 />
                 <button
                   type="submit"
