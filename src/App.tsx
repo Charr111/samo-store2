@@ -76,6 +76,7 @@ import {
   normalizeKidsCategoryName,
   orderHomeBagsProducts,
   orderHomeNewArrivalsProducts,
+  orderWomenViewAllEditorial,
   parseCatalogUrlState,
   parsePathnameToRoute,
   PREBUILT_MATERIALS,
@@ -3617,6 +3618,14 @@ export default function App() {
           getEffectiveProductPrice(b).effectivePrice -
           getEffectiveProductPrice(a).effectivePrice
       );
+    }
+    if (
+      currentRoute === '/women' &&
+      selectedCategory.toLowerCase() === 'all' &&
+      !searchQuery.trim() &&
+      catalogSortBy === 'suggested'
+    ) {
+      return orderWomenViewAllEditorial(baseList);
     }
     return baseList;
   }, [

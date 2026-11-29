@@ -6003,3 +6003,200 @@ export function evaluateNewsletterPopupSessionEligibility(
   if (input.serverEligible === false) return false;
   return true;
 }
+
+const NON_APPAREL_CATEGORY_KEYWORDS = [
+  'bag',
+  'belt',
+  'accessor',
+  'footwear',
+  'shoe',
+  'slider',
+  'slide',
+  'sandal',
+  'heel',
+  'boot',
+  'slipper',
+  'hat',
+  'cap',
+  'beanie',
+  'scarf',
+  'sunglass',
+  'jewel',
+  'wallet',
+  'clutch',
+  'pouch',
+] as const;
+
+const CORE_CLOTHING_CATEGORY_PRIORITY = [
+  'jacket',
+  'trench',
+  'fur',
+  'top',
+  'trouser',
+  'skirt',
+  'dress',
+  'denim',
+  'full set',
+  'classic set',
+  'comfy set',
+  'pant',
+] as const;
+
+function isNonApparelProduct(product: ProductItem): boolean {
+  const haystack = `${product.category || ''} ${product.style || ''}`
+    .trim()
+    .toLowerCase();
+  return NON_APPAREL_CATEGORY_KEYWORDS.some((kw) => haystack.includes(kw));
+}
+
+function isProductAvailableInStock(product: ProductItem): boolean {
+  if (!product.inStock) return false;
+  if (
+    Boolean(product.hasColors) &&
+    Array.isArray(product.colorVariants) &&
+    product.colorVariants.length > 0
+  ) {
+    return product.colorVariants.some(
+      (v) => sumSizeQuantities(v.sizes, v.sizeQuantities) > 0
+    );
+  }
+  const totalQty = sumSizeQuantities(product.sizes, product.sizeQuantities);
+  return totalQty > 0 || (typeof product.quantity === 'number' && product.quantity > 0);
+}
+
+function getClothingCategoryPriorityScore(categoryName: string): number {
+  const lower = (categoryName || '').trim().toLowerCase();
+  for (let i = 0; i < CORE_CLOTHING_CATEGORY_PRIORITY.length; i++) {
+    if (lower.includes(CORE_CLOTHING_CATEGORY_PRIORITY[i])) {
+      return i;
+    }
+  }
+  return CORE_CLOTHING_CATEGORY_PRIORITY.length;
+}
+
+function buildRoundRobinPool(
+  items: ProductItem[],
+  prioritizeClothingCategories: boolean
+): ProductItem[] {
+  if (items.length <= 1) return [...items];
+
+  const bucketsMap = new Map<string, ProductItem[]>();
+  const bucketDisplayNames = new Map<string, string>();
+
+  for (const item of items) {
+    const rawCat = (item.category || 'Uncategorized').trim();
+    const key = rawCat.toLowerCase();
+    if (!bucketsMap.has(key)) {
+      bucketsMap.set(key, []);
+      bucketDisplayNames.set(key, rawCat);
+    }
+    bucketsMap.get(key)!.push(item);
+  }
+
+  const bucketKeys = Array.from(bucketsMap.keys());
+  if (prioritizeClothingCategories) {
+    bucketKeys.sort((a, b) => {
+      const scoreA = getClothingCategoryPriorityScore(
+        bucketDisplayNames.get(a) || a
+      );
+      const scoreB = getClothingCategoryPriorityScore(
+        bucketDisplayNames.get(b) || b
+      );
+      return scoreA - scoreB;
+    });
+  }
+
+  const queues = bucketKeys.map((k) => {
+    const bucket = bucketsMap.get(k)!;
+    const inStockItems = bucket.filter(isProductAvailableInStock);
+    const outOfStockItems = bucket.filter((p) => !isProductAvailableInStock(p));
+    return [...inStockItems, ...outOfStockItems];
+  });
+
+  const interleavedInStock: ProductItem[] = [];
+  const interleavedOutOfStock: ProductItem[] = [];
+
+  const inStockQueues = queues.map((q) => q.filter(isProductAvailableInStock));
+  const outOfStockQueues = queues.map((q) =>
+    q.filter((p) => !isProductAvailableInStock(p))
+  );
+
+  let added = true;
+  while (added) {
+    added = false;
+    for (const q of inStockQueues) {
+      if (q.length > 0) {
+        interleavedInStock.push(q.shift()!);
+        added = true;
+      }
+    }
+  }
+
+  added = true;
+  while (added) {
+    added = false;
+    for (const q of outOfStockQueues) {
+      if (q.length > 0) {
+        interleavedOutOfStock.push(q.shift()!);
+        added = true;
+      }
+    }
+  }
+
+  return [...interleavedInStock, ...interleavedOutOfStock];
+}
+
+/**
+ * Apparel-First Editorial Mix for Women -> View all (Suggested sort):
+ * - First 12 slots (3 desktop rows of 4): Round-robin interleaved Clothing (Jackets, Trench Coat, Fur, Tops, Trousers, Skirts, Dress, Denim, Full Set, Pants, plus any new clothing categories).
+ * - From slot 13 onward (row 4+): Balanced ~2 clothing : 1 non-apparel (Bags, Footwear/Sliders, Hats, Belts, Accessories) editorial weave.
+ * - Preserves every product with zero loss or duplicates.
+ */
+export function orderWomenViewAllEditorial(
+  products: ProductItem[]
+): ProductItem[] {
+  if (!Array.isArray(products) || products.length <= 1) {
+    return Array.isArray(products) ? [...products] : [];
+  }
+
+  const clothingRaw: ProductItem[] = [];
+  const nonApparelRaw: ProductItem[] = [];
+
+  for (const product of products) {
+    if (isNonApparelProduct(product)) {
+      nonApparelRaw.push(product);
+    } else {
+      clothingRaw.push(product);
+    }
+  }
+
+  const clothingMixed = buildRoundRobinPool(clothingRaw, true);
+  const nonApparelMixed = buildRoundRobinPool(nonApparelRaw, false);
+
+  const LEAD_CLOTHING_COUNT = 12;
+  const leadClothing = clothingMixed.slice(0, LEAD_CLOTHING_COUNT);
+  const remainingClothing = clothingMixed.slice(LEAD_CLOTHING_COUNT);
+
+  const result: ProductItem[] = [...leadClothing];
+  let cIdx = 0;
+  let nIdx = 0;
+
+  while (cIdx < remainingClothing.length && nIdx < nonApparelMixed.length) {
+    result.push(remainingClothing[cIdx++]);
+    if (cIdx < remainingClothing.length) {
+      result.push(remainingClothing[cIdx++]);
+    }
+    result.push(nonApparelMixed[nIdx++]);
+  }
+
+  while (cIdx < remainingClothing.length) {
+    result.push(remainingClothing[cIdx++]);
+  }
+
+  while (nIdx < nonApparelMixed.length) {
+    result.push(nonApparelMixed[nIdx++]);
+  }
+
+  return result;
+}
+

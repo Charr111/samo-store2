@@ -16,6 +16,7 @@ import {
   mergeColorsList,
   mergeMaterialsList,
   normalizeSizeEntry,
+  orderWomenViewAllEditorial,
   parsePathnameToRoute,
   PREBUILT_COLORS,
   PREBUILT_MATERIALS,
@@ -3177,4 +3178,105 @@ test('mergeSiteBannersConfig preserves videoUrl and desktopVideoUrl on category 
     'https://images.samoweave.com/banners/jacket-thumb.jpg'
   );
 });
+
+test('orderWomenViewAllEditorial places 12 mixed clothing items first and weaves Bags/Footwear/Hats/Accessories from slot 13 onward', () => {
+  const makeProd = (
+    id: string,
+    category: string,
+    style: ProductItem['style'] = 'Fine Leather'
+  ): ProductItem => ({
+    ...INITIAL_PRODUCTS[0],
+    id,
+    name: `${category.toUpperCase()} ${id}`,
+    department: 'women',
+    category,
+    style,
+    price: 450,
+    imageUrl: 'studio://women-jacket-black-leather-biker',
+    sizes: ['S', 'M'],
+    sizeQuantities: { S: 3, M: 3 },
+    quantity: 6,
+    inStock: true,
+    isNewArrival: false,
+  });
+
+  const sampleCatalog: ProductItem[] = [
+    // Non-apparel items placed early in raw list
+    makeProd('bag-1', 'Bags', 'Accessories'),
+    makeProd('bag-2', 'Bags', 'Accessories'),
+    makeProd('foot-1', 'Footwear', 'Accessories'),
+    makeProd('foot-2', 'Sliders', 'Accessories'),
+    makeProd('hat-1', 'Hats', 'Accessories'),
+    makeProd('belt-1', 'Belts', 'Accessories'),
+    // 15 clothing items across multiple existing + future categories
+    makeProd('j-1', 'Jacket'),
+    makeProd('j-2', 'Jacket'),
+    makeProd('j-3', 'Jacket'),
+    makeProd('tc-1', 'Trench Coat'),
+    makeProd('tc-2', 'Trench Coat'),
+    makeProd('fur-1', 'Fur'),
+    makeProd('top-1', 'Tops'),
+    makeProd('top-2', 'Tops'),
+    makeProd('tr-1', 'Trousers'),
+    makeProd('tr-2', 'Trousers'),
+    makeProd('sk-1', 'Skirts'),
+    makeProd('dr-1', 'Dress'),
+    makeProd('den-1', 'Denim'),
+    makeProd('fs-1', 'Full Set'),
+    makeProd('blz-1', 'Blazers'), // brand-new future clothing category
+  ];
+
+  const ordered = orderWomenViewAllEditorial(sampleCatalog);
+
+  // Zero items lost or duplicated
+  assert.equal(ordered.length, sampleCatalog.length);
+  assert.equal(new Set(ordered.map((p) => p.id)).size, sampleCatalog.length);
+
+  const nonApparelIds = new Set([
+    'bag-1',
+    'bag-2',
+    'foot-1',
+    'foot-2',
+    'hat-1',
+    'belt-1',
+  ]);
+
+  // First 12 slots (3 desktop rows) are 100% clothing (zero Bags/Footwear/Hats/Belts)
+  const first12 = ordered.slice(0, 12);
+  assert.equal(first12.length, 12);
+  for (const item of first12) {
+    assert.equal(
+      nonApparelIds.has(item.id),
+      false,
+      `Expected slot in first 12 to be clothing, got ${item.id} (${item.category})`
+    );
+  }
+
+  // Brand-new future clothing category "Blazers" is automatically classified as clothing and included in round 1
+  assert.equal(
+    first12.some((p) => p.id === 'blz-1'),
+    true
+  );
+
+  // First round mixes distinct clothing categories rather than 3 jackets in a row
+  assert.notEqual(first12[0].category, first12[1].category);
+  assert.notEqual(first12[1].category, first12[2].category);
+
+  // From slot 13 onward, remaining clothing (3 items) and non-apparel (6 items, including Hats & Footwear) are woven together
+  const after12 = ordered.slice(12);
+  assert.equal(after12.length, 9);
+  assert.equal(
+    after12.filter((p) => !nonApparelIds.has(p.id)).length,
+    3
+  );
+  assert.equal(
+    after12.filter((p) => nonApparelIds.has(p.id)).length,
+    6
+  );
+  // In ~2 clothing : 1 non-apparel weave, slots 13 and 14 are clothing and slot 15 is non-apparel
+  assert.equal(nonApparelIds.has(after12[0].id), false);
+  assert.equal(nonApparelIds.has(after12[1].id), false);
+  assert.equal(nonApparelIds.has(after12[2].id), true);
+});
+
 
