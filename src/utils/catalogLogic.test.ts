@@ -18,6 +18,7 @@ import {
   normalizeSizeEntry,
   parsePathnameToRoute,
   PREBUILT_COLORS,
+  PREBUILT_MATERIALS,
   resolveProductQuantity,
   sumSizeQuantities,
   SUPER_ADMIN_EMAILS,
@@ -3119,4 +3120,24 @@ test('buildSitemapXml, buildGoogleMerchantFeedXml, calculateOrderTotals, and bui
     newArrivalsKidsSeo.canonicalUrl,
     'https://samoweave.com/new-arrivals/kids'
   );
+});
+
+test('mergeMaterialsList merges prebuilt and custom materials while excluding deletedMaterials case-insensitively', () => {
+  const base = mergeMaterialsList(['Shearling', 'Lambskin']);
+  assert.equal(base.includes('Cow Leather'), true);
+  assert.equal(base.includes('Shearling'), true);
+  assert.equal(base.includes('Lambskin'), true);
+
+  const afterDeletes = mergeMaterialsList(
+    ['Shearling', 'Calfskin'],
+    ['cow leather', 'SUEDE']
+  );
+  assert.equal(afterDeletes.includes('Cow Leather'), false);
+  assert.equal(afterDeletes.includes('Suede'), false);
+  assert.equal(afterDeletes.includes('Shearling'), true);
+  assert.equal(afterDeletes.includes('Calfskin'), true);
+
+  // Deleting all prebuilt + custom materials yields an empty list cleanly
+  const allDeleted = mergeMaterialsList([], [...PREBUILT_MATERIALS]);
+  assert.equal(allDeleted.length, 0);
 });

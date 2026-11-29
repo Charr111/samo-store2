@@ -78,6 +78,7 @@ import {
   orderHomeNewArrivalsProducts,
   parseCatalogUrlState,
   parsePathnameToRoute,
+  PREBUILT_MATERIALS,
   renumberDepartmentCategoriesSequentially,
   resolveProductGarmentCode,
   restoreStockForCanceledOrder,
@@ -130,6 +131,7 @@ const STORAGE_KEYS = {
   deletedProducts: 'samo_deleted_products_v2',
   promos: 'samo_promo_codes_v1',
   materials: 'samo_custom_materials_v1',
+  deletedMaterials: 'samo_deleted_materials_v1',
   colors: 'samo_custom_colors_v2',
   orders: 'samo_orders_v2',
   deletedOrders: 'samo_deleted_orders_v1',
@@ -648,6 +650,9 @@ export default function App() {
   const [customMaterials, setCustomMaterials] = useState<string[]>(() =>
     loadStored(STORAGE_KEYS.materials, ['Shearling', 'Lambskin'])
   );
+  const [deletedMaterials, setDeletedMaterials] = useState<string[]>(() =>
+    loadStored<string[]>(STORAGE_KEYS.deletedMaterials, [])
+  );
   const [customColors, setCustomColors] = useState<string[]>(() =>
     loadStored(STORAGE_KEYS.colors, [
       'Olive',
@@ -850,6 +855,15 @@ export default function App() {
       );
     } catch {}
   }, [customMaterials]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.deletedMaterials,
+        JSON.stringify(deletedMaterials)
+      );
+    } catch {}
+  }, [deletedMaterials]);
 
   useEffect(() => {
     try {
@@ -1687,8 +1701,11 @@ export default function App() {
         if (Array.isArray(data.promoCodes)) {
           setPromoCodes(data.promoCodes as PromoCodeItem[]);
         }
-        if (Array.isArray(data.customMaterials) && data.customMaterials.length > 0) {
+        if (Array.isArray(data.customMaterials)) {
           setCustomMaterials(data.customMaterials as string[]);
+        }
+        if (Array.isArray(data.deletedMaterials)) {
+          setDeletedMaterials(data.deletedMaterials as string[]);
         }
         if (Array.isArray(data.customColors) && data.customColors.length > 0) {
           setCustomColors(data.customColors as string[]);
@@ -2974,11 +2991,47 @@ export default function App() {
   const handleAddCustomMaterial = async (materialName: string) => {
     const clean = materialName.trim().slice(0, 60);
     if (!clean) return;
-    const next = customMaterials.includes(clean)
+    const lower = clean.toLowerCase();
+    const isPrebuilt = PREBUILT_MATERIALS.some(
+      (m) => m.trim().toLowerCase() === lower
+    );
+    const nextCustom = isPrebuilt
+      ? customMaterials
+      : customMaterials.some((m) => m.trim().toLowerCase() === lower)
       ? customMaterials
       : [...customMaterials, clean];
-    setCustomMaterials(next);
-    await pushServerCatalogPatch({ customMaterials: next });
+    const nextDeleted = deletedMaterials.filter(
+      (m) => m.trim().toLowerCase() !== lower
+    );
+    setCustomMaterials(nextCustom);
+    setDeletedMaterials(nextDeleted);
+    await pushServerCatalogPatch({
+      customMaterials: nextCustom,
+      deletedMaterials: nextDeleted,
+    });
+  };
+
+  const handleDeleteMaterial = async (materialName: string) => {
+    const clean = materialName.trim();
+    if (!clean) return;
+    const lower = clean.toLowerCase();
+    const nextCustom = customMaterials.filter(
+      (m) => m.trim().toLowerCase() !== lower
+    );
+    const isPrebuilt = PREBUILT_MATERIALS.some(
+      (m) => m.trim().toLowerCase() === lower
+    );
+    const nextDeleted =
+      isPrebuilt &&
+      !deletedMaterials.some((m) => m.trim().toLowerCase() === lower)
+        ? [...deletedMaterials, clean]
+        : deletedMaterials;
+    setCustomMaterials(nextCustom);
+    setDeletedMaterials(nextDeleted);
+    await pushServerCatalogPatch({
+      customMaterials: nextCustom,
+      deletedMaterials: nextDeleted,
+    });
   };
 
   const handleAddCustomColor = async (colorName: string) => {
@@ -3762,6 +3815,7 @@ export default function App() {
           products={products}
           promoCodes={promoCodes}
           customMaterials={customMaterials}
+          deletedMaterials={deletedMaterials}
           customColors={customColors}
           orders={orders}
           preorders={preorders}
@@ -3785,6 +3839,7 @@ export default function App() {
           onAddPromoCode={handleAddPromoCode}
           onDeletePromoCode={handleDeletePromoCode}
           onAddCustomMaterial={handleAddCustomMaterial}
+          onDeleteMaterial={handleDeleteMaterial}
           onAddCustomColor={handleAddCustomColor}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onConfirmOrderPayment={handleConfirmOrderPayment}

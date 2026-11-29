@@ -60,6 +60,7 @@ interface PersistedCatalogState {
   deletedCategoryIds?: string[];
   promoCodes?: unknown[];
   customMaterials?: string[];
+  deletedMaterials?: string[];
   customColors?: string[];
   orders?: unknown[];
   deletedOrderIds?: string[];
@@ -720,6 +721,9 @@ async function startServer() {
         : {}),
       ...(Array.isArray(body.customMaterials)
         ? { customMaterials: body.customMaterials }
+        : {}),
+      ...(Array.isArray(body.deletedMaterials)
+        ? { deletedMaterials: body.deletedMaterials }
         : {}),
       ...(Array.isArray(body.customColors)
         ? { customColors: body.customColors }

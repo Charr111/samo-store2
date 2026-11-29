@@ -1670,16 +1670,30 @@ export function restoreStockForCanceledOrder(
 }
 
 /**
- * Merges prebuilt materials with custom admin-added materials without duplicates.
+ * Merges prebuilt materials with custom admin-added materials without duplicates,
+ * excluding any material that has been explicitly deleted by an admin.
  */
-export function mergeMaterialsList(customMaterials: string[]): string[] {
+export function mergeMaterialsList(
+  customMaterials: string[],
+  deletedMaterials: string[] = []
+): string[] {
+  const deletedSet = new Set(
+    (Array.isArray(deletedMaterials) ? deletedMaterials : [])
+      .map((m) => (typeof m === 'string' ? m.trim().toLowerCase() : ''))
+      .filter(Boolean)
+  );
   const seen = new Set<string>();
   const result: string[] = [];
 
-  for (const mat of [...PREBUILT_MATERIALS, ...customMaterials]) {
+  for (const mat of [
+    ...PREBUILT_MATERIALS,
+    ...(Array.isArray(customMaterials) ? customMaterials : []),
+  ]) {
+    if (typeof mat !== 'string') continue;
     const clean = mat.trim();
     if (!clean) continue;
     const key = clean.toLowerCase();
+    if (deletedSet.has(key)) continue;
     if (!seen.has(key)) {
       seen.add(key);
       result.push(clean);

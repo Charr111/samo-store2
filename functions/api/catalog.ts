@@ -529,7 +529,12 @@ async function readFromD1(
       newsletterPopupConfig: settingsMap.newsletterPopupConfig || undefined,
       seoConfig: settingsMap.seoConfig || undefined,
       sizeGuideConfig: settingsMap.sizeGuideConfig || undefined,
-      customMaterials: settingsMap.customMaterials || undefined,
+      customMaterials: Array.isArray(settingsMap.customMaterials)
+        ? settingsMap.customMaterials
+        : undefined,
+      deletedMaterials: Array.isArray(settingsMap.deletedMaterials)
+        ? settingsMap.deletedMaterials
+        : [],
       customColors: settingsMap.customColors || undefined,
       deletedProductIds: settingsMap.deletedProductIds || [],
       deletedCategoryIds: settingsMap.deletedCategoryIds || [],
@@ -1250,6 +1255,7 @@ async function writeToD1(
     'seoConfig',
     'sizeGuideConfig',
     'customMaterials',
+    'deletedMaterials',
     'customColors',
     'newsletterPopupImpressions',
     'adminNotificationState',
@@ -1715,6 +1721,9 @@ export async function applyCatalogPatch(
       : {}),
     ...(Array.isArray(effectivePatch.customMaterials)
       ? { customMaterials: effectivePatch.customMaterials }
+      : {}),
+    ...(Array.isArray(effectivePatch.deletedMaterials)
+      ? { deletedMaterials: effectivePatch.deletedMaterials }
       : {}),
     ...(Array.isArray(effectivePatch.customColors)
       ? { customColors: effectivePatch.customColors }

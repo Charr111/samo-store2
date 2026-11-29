@@ -439,6 +439,7 @@ interface AdminDashboardProps {
   products: ProductItem[];
   promoCodes: PromoCodeItem[];
   customMaterials: string[];
+  deletedMaterials?: string[];
   customColors: string[];
   orders: OrderItem[];
   preorders: PreorderItem[];
@@ -509,6 +510,7 @@ interface AdminDashboardProps {
   onAddPromoCode: (promo: Omit<PromoCodeItem, 'id'>) => Promise<void>;
   onDeletePromoCode: (id: string) => Promise<void>;
   onAddCustomMaterial: (materialName: string) => Promise<void>;
+  onDeleteMaterial?: (materialName: string) => Promise<void>;
   onAddCustomColor: (colorName: string) => Promise<void>;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   onConfirmOrderPayment?: (orderId: string) => Promise<void>;
@@ -543,6 +545,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   products,
   promoCodes,
   customMaterials,
+  deletedMaterials = [],
   customColors,
   orders,
   preorders,
@@ -574,6 +577,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onAddPromoCode,
   onDeletePromoCode,
   onAddCustomMaterial,
+  onDeleteMaterial,
   onAddCustomColor,
   onUpdateOrderStatus,
   onConfirmOrderPayment,
@@ -693,6 +697,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [draftUploadedR2Urls, setDraftUploadedR2Urls] = useState<string[]>([]);
   const [orderPendingDelete, setOrderPendingDelete] =
     useState<OrderItem | null>(null);
+  const [promoPendingDelete, setPromoPendingDelete] =
+    useState<PromoCodeItem | null>(null);
+  const [materialPendingDelete, setMaterialPendingDelete] =
+    useState<string | null>(null);
+  const [editMaterialsOpen, setEditMaterialsOpen] = useState<boolean>(false);
   const [imagePendingDelete, setImagePendingDelete] = useState<{
     label: string;
     imageUrl: string;
@@ -1022,7 +1031,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     siteBanners.standardDeliveryCheckoutLabel,
   ]);
 
-  const allMaterials = mergeMaterialsList(customMaterials);
+  const allMaterials = mergeMaterialsList(customMaterials, deletedMaterials);
   const allColors = mergeColorsList(customColors);
   const deptCategories = getCategoriesByDepartment(categories, itemDept);
 
@@ -3616,6 +3625,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     if (!editingProductId) {
       setEditingProductDraft(null);
+      setEditMaterialsOpen(false);
       setDraftUploadedR2Urls([]);
       setProductPendingSave(null);
       setDiscardDraftConfirmOpen(false);
@@ -3624,6 +3634,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const target = products.find((p) => p.id === editingProductId);
     if (!target) {
       setEditingProductDraft(null);
+      setEditMaterialsOpen(false);
       setDraftUploadedR2Urls([]);
       setProductPendingSave(null);
       setDiscardDraftConfirmOpen(false);
@@ -3633,6 +3644,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (prev && prev.id === editingProductId) {
         return prev;
       }
+      setEditMaterialsOpen(
+        Array.isArray(target.materials) && target.materials.length > 0
+      );
       setDraftUploadedR2Urls([]);
       setProductPendingSave(null);
       setDiscardDraftConfirmOpen(false);
@@ -10195,7 +10209,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onDeletePromoCode(promo.id)}
+                          onClick={() => setPromoPendingDelete(promo)}
                           aria-label={`Delete promo code ${promo.code}`}
                           className="p-2 rounded-lg text-zinc-400 hover:text-red-400 border border-zinc-800 cursor-pointer"
                         >
@@ -11618,6 +11632,144 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {/* =========================================================================
+          POP-UP MODAL 1C: DELETE MATERIAL CONFIRMATION ("Are you sure?")
+         ========================================================================= */}
+      {materialPendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-material-confirm-title"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-[#18181C] border border-zinc-700 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-full bg-red-950/80 border border-red-800 text-red-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3
+                  id="delete-material-confirm-title"
+                  className="text-base font-bold text-white"
+                >
+                  Are you sure you want to delete this material?
+                </h3>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  You are about to remove{' '}
+                  <strong className="text-white">
+                    &quot;{materialPendingDelete}&quot;
+                  </strong>{' '}
+                  from the materials list. Existing items that already use it
+                  keep their saved material until edited.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setMaterialPendingDelete(null)}
+                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = materialPendingDelete;
+                  setMaterialPendingDelete(null);
+                  const targetLower = target.trim().toLowerCase();
+                  setSelectedMaterials((prev) =>
+                    prev.filter((m) => m.trim().toLowerCase() !== targetLower)
+                  );
+                  if (editingProductDraft) {
+                    const currentMats = editingProductDraft.materials || [];
+                    if (
+                      currentMats.some(
+                        (m) => m.trim().toLowerCase() === targetLower
+                      )
+                    ) {
+                      setEditMaterialsOpen(true);
+                      handleUpdateDraftProductMeta(editingProductDraft.id, {
+                        materials: currentMats.filter(
+                          (m) => m.trim().toLowerCase() !== targetLower
+                        ),
+                      });
+                    }
+                  }
+                  if (onDeleteMaterial) {
+                    await onDeleteMaterial(target);
+                  }
+                }}
+                className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Yes, Delete Material
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          POP-UP MODAL 1C-PROMO: DELETE PROMO CODE CONFIRMATION ("Are you sure?")
+         ========================================================================= */}
+      {promoPendingDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-promo-confirm-title"
+          className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-[#18181C] border border-zinc-700 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-full bg-red-950/80 border border-red-800 text-red-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3
+                  id="delete-promo-confirm-title"
+                  className="text-base font-bold text-white"
+                >
+                  Are you sure you want to delete this promo code?
+                </h3>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  You are about to permanently remove promo code{' '}
+                  <strong className="text-white font-mono-tabular">
+                    {promoPendingDelete.code}
+                  </strong>{' '}
+                  (
+                  {promoPendingDelete.discountType === 'percentage'
+                    ? `${promoPendingDelete.discountValue}% Off`
+                    : `$${promoPendingDelete.discountValue.toLocaleString()} Off`}
+                  ) from the SAMO store.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setPromoPendingDelete(null)}
+                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = promoPendingDelete;
+                  setPromoPendingDelete(null);
+                  await onDeletePromoCode(target.id);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Yes, Delete Promo Code
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
           POP-UP MODAL 1D: SAVE PRODUCT CONFIRMATION ("Are you sure you want to save?")
          ========================================================================= */}
       {productPendingSave && (
@@ -12121,7 +12273,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           aria-labelledby="edit-product-modal-title"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-6 overflow-y-auto"
         >
-          <div className="bg-white text-zinc-950 border border-zinc-300 rounded-2xl max-w-2xl w-full p-3.5 sm:p-6 space-y-5 shadow-2xl my-auto max-h-[92vh] overflow-y-auto overflow-x-hidden">
+          <div className="bg-white text-zinc-950 border border-zinc-300 rounded-2xl max-w-2xl w-full p-3.5 sm:p-6 space-y-5 shadow-2xl my-auto max-h-[90dvh] [-webkit-overflow-scrolling:touch] overflow-y-auto overflow-x-hidden">
             <div className="flex items-start sm:items-center justify-between gap-2 border-b border-zinc-200 pb-3 sticky top-0 bg-white z-10">
               <div className="min-w-0">
                 <h2
@@ -12658,14 +12810,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-950 cursor-pointer select-none">
                             <input
                               type="checkbox"
-                              checked={(prod.materials || []).length > 0}
+                              checked={
+                                editMaterialsOpen ||
+                                (prod.materials || []).length > 0
+                              }
                               onChange={(e) => {
                                 const checked = e.target.checked;
+                                setEditMaterialsOpen(checked);
                                 if (checked) {
-                                  const defaultMat =
-                                    allMaterials[0] || 'Cow Leather';
+                                  const initialMats =
+                                    (prod.materials || []).length > 0
+                                      ? prod.materials || []
+                                      : allMaterials[0]
+                                      ? [allMaterials[0]]
+                                      : [];
                                   handleUpdateDraftProductMeta(prod.id, {
-                                    materials: [defaultMat],
+                                    materials: initialMats,
                                   });
                                 } else {
                                   handleUpdateDraftProductMeta(prod.id, {
@@ -12677,44 +12837,91 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             />
                             <span>Add / Show Material on Website</span>
                           </label>
-                          {(prod.materials || []).length > 0 && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                              {(prod.materials || []).length} Selected
-                            </span>
+                          {(editMaterialsOpen ||
+                            (prod.materials || []).length > 0) && (
+                            <div className="flex items-center gap-2">
+                              {allMaterials.length > 6 && (
+                                <span className="text-[10px] font-medium text-zinc-400">
+                                  Scroll to see all
+                                </span>
+                              )}
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                                {(prod.materials || []).length} Selected
+                              </span>
+                            </div>
                           )}
                         </div>
 
-                        {(prod.materials || []).length > 0 && (
+                        {(editMaterialsOpen ||
+                          (prod.materials || []).length > 0) && (
                           <>
-                            <div className="flex flex-wrap gap-1.5">
-                              {allMaterials.map((mat) => {
-                                const active = (prod.materials || []).includes(
-                                  mat
-                                );
-                                return (
-                                  <button
-                                    key={mat}
-                                    type="button"
-                                    onClick={() => {
-                                      const currentMats = prod.materials || [];
-                                      const nextMats = active
-                                        ? currentMats.filter((m) => m !== mat)
-                                        : [...currentMats, mat];
-                                      handleUpdateDraftProductMeta(prod.id, {
-                                        materials: nextMats,
-                                      });
-                                    }}
-                                    className={`px-2 py-1 text-[10px] font-semibold border flex items-center gap-1 cursor-pointer ${
-                                      active
-                                        ? 'bg-zinc-950 text-white border-zinc-950'
-                                        : 'bg-white text-zinc-700 border-zinc-300'
-                                    }`}
-                                  >
-                                    {active && <Check className="w-2.5 h-2.5" />}
-                                    <span>{mat}</span>
-                                  </button>
-                                );
-                              })}
+                            <div className="max-h-[148px] sm:max-h-[180px] overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-2 bg-white border border-zinc-200 rounded-lg">
+                              {allMaterials.length === 0 ? (
+                                <p className="text-[11px] text-zinc-400 py-1">
+                                  No saved materials yet. Add a custom material
+                                  below.
+                                </p>
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {allMaterials.map((mat) => {
+                                    const active = (
+                                      prod.materials || []
+                                    ).includes(mat);
+                                    return (
+                                      <div
+                                        key={mat}
+                                        className={`inline-flex items-stretch border transition-colors ${
+                                          active
+                                            ? 'bg-zinc-950 text-white border-zinc-950'
+                                            : 'bg-white text-zinc-700 border-zinc-300'
+                                        }`}
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditMaterialsOpen(true);
+                                            const currentMats =
+                                              prod.materials || [];
+                                            const nextMats = active
+                                              ? currentMats.filter(
+                                                  (m) => m !== mat
+                                                )
+                                              : [...currentMats, mat];
+                                            handleUpdateDraftProductMeta(
+                                              prod.id,
+                                              {
+                                                materials: nextMats,
+                                              }
+                                            );
+                                          }}
+                                          className="px-2 py-1 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                                        >
+                                          {active && (
+                                            <Check className="w-2.5 h-2.5 shrink-0" />
+                                          )}
+                                          <span>{mat}</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setMaterialPendingDelete(mat);
+                                          }}
+                                          aria-label={`Delete material ${mat}`}
+                                          title={`Delete ${mat}`}
+                                          className={`px-1.5 flex items-center justify-center border-l transition-colors cursor-pointer hover:bg-red-600 hover:text-white ${
+                                            active
+                                              ? 'border-zinc-700 text-zinc-300'
+                                              : 'border-zinc-200 text-zinc-400'
+                                          }`}
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
                             </div>
                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
                               <input
@@ -12731,6 +12938,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 onClick={async () => {
                                   const clean = editProdNewMaterialInput.trim();
                                   if (!clean) return;
+                                  setEditMaterialsOpen(true);
                                   await onAddCustomMaterial(clean);
                                   const currentMats = prod.materials || [];
                                   if (!currentMats.includes(clean)) {
@@ -14533,7 +14741,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           aria-labelledby="add-product-modal-title"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-6 overflow-y-auto"
         >
-          <div className="bg-white text-zinc-950 border border-zinc-300 rounded-2xl max-w-3xl w-full p-3.5 sm:p-7 space-y-5 shadow-2xl my-auto max-h-[92vh] overflow-y-auto overflow-x-hidden">
+          <div className="bg-white text-zinc-950 border border-zinc-300 rounded-2xl max-w-3xl w-full p-3.5 sm:p-7 space-y-5 shadow-2xl my-auto max-h-[90dvh] [-webkit-overflow-scrolling:touch] overflow-y-auto overflow-x-hidden">
             <div className="flex items-start justify-between gap-2 border-b border-zinc-200 pb-3 sticky top-0 bg-white z-10">
               <div className="min-w-0">
                 <h2
@@ -16653,9 +16861,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           const checked = e.target.checked;
                           setItemHasMaterials(checked);
                           if (checked && selectedMaterials.length === 0) {
-                            setSelectedMaterials([
-                              allMaterials[0] || 'Cow Leather',
-                            ]);
+                            setSelectedMaterials(
+                              allMaterials[0] ? [allMaterials[0]] : []
+                            );
                           }
                         }}
                         className="w-4 h-4 accent-zinc-950 cursor-pointer"
@@ -16665,34 +16873,71 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </span>
                     </label>
                     {itemHasMaterials && (
-                      <span className="text-[11px] text-zinc-500">
-                        {selectedMaterials.length} Checkmarked
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {allMaterials.length > 6 && (
+                          <span className="text-[10px] font-medium text-zinc-400">
+                            Scroll to see all
+                          </span>
+                        )}
+                        <span className="text-[11px] text-zinc-500">
+                          {selectedMaterials.length} Checkmarked
+                        </span>
+                      </div>
                     )}
                   </div>
 
                   {itemHasMaterials && (
                     <div className="space-y-3 pt-2 border-t border-zinc-200">
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {allMaterials.map((mat) => {
-                          const checked = selectedMaterials.includes(mat);
-                          return (
-                            <button
-                              key={mat}
-                              type="button"
-                              onClick={() => toggleMaterial(mat)}
-                              aria-pressed={checked}
-                              className={`px-2.5 py-2 text-xs font-medium border text-left flex items-center justify-between transition-colors cursor-pointer ${
-                                checked
-                                  ? 'bg-zinc-950 text-white border-zinc-950 font-bold'
-                                  : 'bg-white text-zinc-800 border-zinc-300'
-                              }`}
-                            >
-                              <span className="truncate">{mat}</span>
-                              {checked && <Check className="w-3 h-3" />}
-                            </button>
-                          );
-                        })}
+                      <div className="max-h-[168px] sm:max-h-[200px] overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-2 bg-white border border-zinc-200 rounded-lg">
+                        {allMaterials.length === 0 ? (
+                          <p className="text-[11px] text-zinc-400 py-1">
+                            No saved materials yet. Add a custom material below.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            {allMaterials.map((mat) => {
+                              const checked = selectedMaterials.includes(mat);
+                              return (
+                                <div
+                                  key={mat}
+                                  className={`flex items-stretch border transition-colors ${
+                                    checked
+                                      ? 'bg-zinc-950 text-white border-zinc-950 font-bold'
+                                      : 'bg-white text-zinc-800 border-zinc-300'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleMaterial(mat)}
+                                    aria-pressed={checked}
+                                    className="flex-1 min-w-0 px-2.5 py-2 text-xs font-medium text-left flex items-center justify-between gap-1.5 cursor-pointer"
+                                  >
+                                    <span className="truncate">{mat}</span>
+                                    {checked && (
+                                      <Check className="w-3 h-3 shrink-0" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setMaterialPendingDelete(mat);
+                                    }}
+                                    aria-label={`Delete material ${mat}`}
+                                    title={`Delete ${mat}`}
+                                    className={`px-2 flex items-center justify-center border-l transition-colors cursor-pointer shrink-0 hover:bg-red-600 hover:text-white ${
+                                      checked
+                                        ? 'border-zinc-700 text-zinc-300'
+                                        : 'border-zinc-200 text-zinc-400'
+                                    }`}
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
