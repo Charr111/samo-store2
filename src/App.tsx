@@ -81,6 +81,7 @@ import {
   parsePathnameToRoute,
   PREBUILT_MATERIALS,
   renumberDepartmentCategoriesSequentially,
+  resolveHomeTheEditProducts,
   resolveProductGarmentCode,
   restoreStockForCanceledOrder,
   sumSizeQuantities,
@@ -3775,6 +3776,35 @@ export default function App() {
     [publicProducts]
   );
 
+  const homeTheEditProducts = useMemo(
+    () =>
+      resolveHomeTheEditProducts(
+        publicProducts,
+        siteBanners.homeTheEditProductIds
+      ),
+    [publicProducts, siteBanners.homeTheEditProductIds]
+  );
+
+  const handleTheEditAddToBag = (product: ProductItem) => {
+    const hasColorChoices =
+      product.hasColors ||
+      (Array.isArray(product.colorVariants) && product.colorVariants.length > 0);
+    const isOneSizeOnly =
+      product.sizes.length === 0 ||
+      (product.sizes.length === 1 &&
+        /^(one\s*size|os|unique|free\s*size)$/i.test(product.sizes[0].trim()));
+
+    if (product.inStock && !product.isFullSet && !hasColorChoices && isOneSizeOnly) {
+      const onlySize = product.sizes[0] || 'One Size';
+      if (getSizeQuantity(product, onlySize) > 0) {
+        handleAddToCart(product, onlySize);
+        handleOpenCartDrawer('cart', null);
+        return;
+      }
+    }
+    handleOpenProductModal(product);
+  };
+
   const handleBagsScroll = () => {
     const el = bagsScrollRef.current;
     if (!el) return;
@@ -4305,6 +4335,97 @@ export default function App() {
                     )}
                   </div>
                 </section>
+
+                {/* THE EDIT — Studio Cyclorama 4-Piece Women's Lookbook */}
+                {homeTheEditProducts.length > 0 && (
+                  <section
+                    aria-label="The Edit"
+                    className="w-full bg-[#E6E6E7] py-12 sm:py-14 lg:py-20"
+                  >
+                    <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12">
+                      <div className="mb-9 sm:mb-12">
+                        <div
+                          className="relative mx-3 sm:mx-5 h-3.5 border-t border-x border-zinc-950/15"
+                          aria-hidden="true"
+                        />
+                        <div className="mt-3 flex items-center justify-between gap-4">
+                          <h2 className="font-mono-tabular text-[11px] sm:text-xs font-medium tracking-[0.14em] uppercase text-zinc-950">
+                            THE EDIT
+                          </h2>
+                          <button
+                            type="button"
+                            onClick={() => handleNavigate('/women', 'all')}
+                            className="relative font-mono-tabular text-[11px] sm:text-xs font-medium tracking-[0.14em] uppercase text-zinc-950 hover:opacity-65 transition-opacity cursor-pointer after:content-[''] after:absolute after:-inset-2.5"
+                          >
+                            VIEW ALL
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-y-14 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-12 lg:grid-cols-4 lg:gap-x-8 xl:gap-x-10">
+                        {homeTheEditProducts.map((product) => {
+                          const pricing = getEffectiveProductPrice(product);
+                          const isOutOfStock = !product.inStock;
+                          return (
+                            <article
+                              key={product.id}
+                              className="group flex flex-col"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleOpenProductModal(product)}
+                                aria-label={`View ${product.name}`}
+                                className="w-full aspect-[4/5] overflow-hidden cursor-pointer bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950"
+                              >
+                                <div className="h-full w-full samo-edit-figure-mask">
+                                  <ProductImage
+                                    src={product.imageUrl}
+                                    alt={product.name}
+                                    category={product.category}
+                                    styleType={product.style}
+                                    className="h-full w-full bg-transparent!"
+                                  />
+                                </div>
+                              </button>
+
+                              <div className="mt-4 flex items-baseline justify-between gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenProductModal(product)}
+                                  className="min-w-0 text-left font-mono-tabular text-[11px] sm:text-xs font-medium tracking-[0.06em] uppercase text-zinc-950 truncate hover:underline cursor-pointer"
+                                >
+                                  {product.name}
+                                </button>
+                                <div className="shrink-0 flex items-baseline gap-1.5 font-mono-tabular text-[11px] sm:text-xs font-medium text-zinc-950">
+                                  <span>
+                                    ${pricing.effectivePrice.toLocaleString()}
+                                  </span>
+                                  {pricing.hasDiscount && (
+                                    <span className="text-[10px] text-zinc-500 line-through">
+                                      ${pricing.originalPrice.toLocaleString()}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => handleTheEditAddToBag(product)}
+                                className="mt-3 w-full min-h-[44px] py-3 px-4 rounded-[6px] bg-zinc-950 text-white font-mono-tabular text-[11px] font-medium tracking-[0.14em] uppercase hover:bg-zinc-800 active:scale-[0.99] transition-[background-color,transform] duration-200 cursor-pointer"
+                              >
+                                {isOutOfStock
+                                  ? product.preorderEnabled
+                                    ? 'PREORDER'
+                                    : 'SOLD OUT'
+                                  : 'ADD TO BAG'}
+                              </button>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </section>
+                )}
 
                 {/* Section 3: Full-Bleed Middle Campaign Image Box (Configurable in /admin — Scaled +6% proportionally on desktop lg:) */}
                 <section className="relative w-full h-[74vh] min-h-[520px] max-h-[820px] lg:h-[78.5vh] lg:min-h-[551px] lg:max-h-[869px] bg-zinc-950 overflow-hidden border-y border-zinc-950">

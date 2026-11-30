@@ -120,6 +120,7 @@ export interface ProductItem {
   materials: string[];
   description: string;
   inStock: boolean;
+  preorderEnabled?: boolean;
   hiddenFromStore?: boolean;
   featured: boolean;
   showInHomeNewArrivals?: boolean;
@@ -280,6 +281,8 @@ export interface SiteBannersConfig {
   freeShippingThreshold?: number;
   standardDeliveryCheckoutLabel?: string;
   googleSheetsSync?: GoogleSheetsSyncConfig;
+  /** Ordered list of up to 4 Women product IDs featured in the /home "THE EDIT" section */
+  homeTheEditProductIds?: string[];
   categoryBanners: Record<string, CategoryBannerConfig>;
 }
 

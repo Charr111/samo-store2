@@ -3210,6 +3210,12 @@ export function mergeSiteBannersConfig(
           ? stored.googleSheetsSync.lastSyncStatus
           : defaults.googleSheetsSync?.lastSyncStatus || '',
     },
+    homeTheEditProductIds: Array.isArray(stored.homeTheEditProductIds)
+      ? stored.homeTheEditProductIds
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+          .map((id) => id.trim())
+          .slice(0, 4)
+      : DEFAULT_HOME_THE_EDIT_ITEMS.map((item) => item.id),
     categoryBanners: mergedCategoryBanners,
   };
 }
@@ -6199,4 +6205,64 @@ export function orderWomenViewAllEditorial(
 
   return result;
 }
+
+export const DEFAULT_HOME_THE_EDIT_ITEMS = [
+  { id: 'samo-w-170', name: 'CAMEL CASHMERE TRENCH' },
+  { id: 'samo-w-152', name: 'NAVY LINED TROUSERS' },
+  { id: 'samo-women-chic-zebra-1085', name: 'CHIC ZEBRA' },
+  { id: 'samo-w-123', name: 'PLISSE DRESS' },
+] as const;
+
+export function resolveHomeTheEditProducts(
+  products: ProductItem[],
+  configuredIds?: string[]
+): ProductItem[] {
+  const womenVisible = products.filter(
+    (p) => p && p.department === 'women' && !p.hiddenFromStore
+  );
+  if (womenVisible.length === 0) return [];
+
+  const byId = new Map<string, ProductItem>();
+  const byName = new Map<string, ProductItem>();
+  for (const p of womenVisible) {
+    byId.set(p.id, p);
+    const normName = (p.name || '').trim().toLowerCase();
+    if (normName && !byName.has(normName)) {
+      byName.set(normName, p);
+    }
+  }
+
+  const picked: ProductItem[] = [];
+  const seen = new Set<string>();
+
+  const validConfigured = Array.isArray(configuredIds)
+    ? configuredIds
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+        .map((id) => id.trim())
+    : [];
+
+  if (validConfigured.length > 0) {
+    for (const id of validConfigured) {
+      if (picked.length >= 4) break;
+      const match = byId.get(id);
+      if (match && !seen.has(match.id)) {
+        seen.add(match.id);
+        picked.push(match);
+      }
+    }
+    if (picked.length > 0) return picked;
+  }
+
+  for (const def of DEFAULT_HOME_THE_EDIT_ITEMS) {
+    if (picked.length >= 4) break;
+    const match = byId.get(def.id) || byName.get(def.name.toLowerCase());
+    if (match && !seen.has(match.id)) {
+      seen.add(match.id);
+      picked.push(match);
+    }
+  }
+
+  return picked;
+}
+
 

@@ -115,6 +115,7 @@ import { ProductImage } from './ProductImage';
 import { CategoryBannerMedia } from './CategoryBannerMedia';
 import { CategoryBannerVideoControls } from './CategoryBannerVideoControls';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { AdminTheEditSection } from './AdminTheEditSection';
 import {
   compressAndUploadEmailBannerJpg,
   deleteMediaFromR2,
@@ -6445,6 +6446,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
               </div>
+
+              <AdminTheEditSection
+                products={products}
+                selectedProductIds={localSiteBanners.homeTheEditProductIds}
+                onSave={async (nextProductIds) => {
+                  const next: SiteBannersConfig = {
+                    ...localSiteBanners,
+                    homeTheEditProductIds: nextProductIds,
+                  };
+                  setLocalSiteBanners(next);
+                  await onUpdateSiteBanners(next);
+                }}
+              />
 
               {/* BANNER #2: HOMEPAGE MIDDLE FULL-WIDTH BANNER */}
               <div className="bg-[#18181C] border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-5">
