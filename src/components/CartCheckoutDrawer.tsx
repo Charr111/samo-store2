@@ -858,7 +858,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                   required
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="E.g. Céline Moreau"
+                  placeholder="E.g. Jane Doe"
                   className="w-full px-3 py-2 text-[16px] sm:text-xs placeholder:text-xs border border-zinc-300 focus:border-zinc-950 focus:outline-none"
                 />
               </div>
@@ -873,7 +873,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
                     required
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
-                    placeholder="client@domain.com"
+                    placeholder="janedoe@gmail.com"
                     className="w-full px-3 py-2 text-[16px] sm:text-xs placeholder:text-xs border border-zinc-300 focus:border-zinc-950 focus:outline-none"
                   />
                 </div>

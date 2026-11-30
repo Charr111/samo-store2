@@ -4928,8 +4928,8 @@ export default function App() {
                   required
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
-                  placeholder="Enter client email..."
-                  className="block w-full max-w-sm lg:max-w-none h-10 sm:h-9 px-3.5 rounded-[6px] text-[16px] sm:text-[11px] placeholder:text-[11px] placeholder:text-zinc-500 bg-white/95 focus:bg-white text-zinc-950 border border-zinc-400/90 focus:border-zinc-950 focus:outline-none transition-colors"
+                  placeholder="Enter your email"
+                  className="block w-full h-10 sm:h-9 px-3.5 rounded-[6px] text-[16px] sm:text-[11px] placeholder:text-[11px] placeholder:text-zinc-500 bg-white/95 focus:bg-white text-zinc-950 border border-zinc-400/90 focus:border-zinc-950 focus:outline-none transition-colors"
                 />
                 <button
                   type="submit"

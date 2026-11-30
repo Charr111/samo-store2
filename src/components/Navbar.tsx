@@ -380,9 +380,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="WHAT ARE YOU LOOKING FOR? (E.G. COW LEATHER JACKET, SUEDE TRENCH...)"
+              placeholder="WHAT ARE YOU LOOKING FOR? (E.G. JACKET, FUR COAT, BAG)"
               aria-label="Search SAMO catalog"
-              className="w-full text-[16px] md:text-xs placeholder:text-[11px] md:placeholder:text-xs tracking-[0.08em] uppercase placeholder:text-zinc-400 text-zinc-950 focus:outline-none bg-transparent"
+              className="w-full text-[16px] md:text-xs placeholder:text-[10.5px] sm:placeholder:text-[11px] md:placeholder:text-xs tracking-[0.08em] uppercase placeholder:text-zinc-400 text-zinc-950 focus:outline-none bg-transparent"
             />
           </div>
           {searchQuery && (
