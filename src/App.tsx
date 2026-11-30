@@ -113,6 +113,7 @@ import {
 } from './utils/imageCompression';
 import { Navbar } from './components/Navbar';
 import { HeroVideoSection } from './components/HeroVideoSection';
+import { SignalMotionSection } from './components/SignalMotionSection';
 import { ProductImage } from './components/ProductImage';
 import { CategoryBannerMedia } from './components/CategoryBannerMedia';
 import { CatalogProductCard } from './components/CatalogProductCard';
@@ -4427,55 +4428,8 @@ export default function App() {
                   </section>
                 )}
 
-                {/* Section 3: Full-Bleed Middle Campaign Image Box (Configurable in /admin — Scaled +6% proportionally on desktop lg:) */}
-                <section className="relative w-full h-[74vh] min-h-[520px] max-h-[820px] lg:h-[78.5vh] lg:min-h-[551px] lg:max-h-[869px] bg-zinc-950 overflow-hidden border-y border-zinc-950">
-                  <div className="h-full w-full opacity-95">
-                    <ProductImage
-                      src={
-                        siteBanners.homeMiddleBannerUrl ||
-                        siteBanners.homeMiddleDesktopBannerUrl ||
-                        'studio://kids-junior-leather-bomber'
-                      }
-                      desktopSrc={siteBanners.homeMiddleDesktopBannerUrl}
-                      alt={
-                        siteBanners.homeMiddleTitle ||
-                        'SAMO Kids Campaign — MINIS 1 To 5, CHILDREN 6+ & Teen 13+'
-                      }
-                      category="CHILDREN 6+"
-                      styleType="Sport Chic"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-
-                  {/* Measured contrast scrim (7% lighter overlay) */}
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/78 via-black/28 to-black/18" />
-
-                  {/* Bottom-Center Campaign Title & Underlined White CTA Link (Matching Shop Women / Shop Kids, scaled +6% on desktop) */}
-                  <div className="absolute inset-x-0 bottom-10 lg:bottom-[42px] z-20 flex flex-col items-center px-4 text-center lg:scale-[1.06] lg:origin-bottom">
-                    <h2
-                      className="font-display text-white font-extrabold tracking-[0.14em] uppercase mb-4"
-                      style={{ fontSize: 'clamp(2rem, 4vw, 3.5rem)', textWrap: 'balance' }}
-                    >
-                      {!siteBanners.homeMiddleTitle ||
-                      siteBanners.homeMiddleTitle.trim().toUpperCase() ===
-                        'SAMO KIDS COLLECTION'
-                        ? 'KIDS COLLECTION'
-                        : siteBanners.homeMiddleTitle}
-                    </h2>
-                    <div className="flex flex-wrap items-center justify-center gap-7 sm:gap-9">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleNavigate('/kids');
-                          setSelectedCategory('all');
-                        }}
-                        className="px-2 py-1 text-white text-xs sm:text-[13px] font-bold tracking-[0.18em] uppercase underline underline-offset-[7px] decoration-white/80 hover:decoration-white hover:opacity-80 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        EXPLORE CATALOG
-                      </button>
-                    </div>
-                  </div>
-                </section>
+                {/* Signal Motion — Scroll-Driven Editorial Fabric Showcase */}
+                <SignalMotionSection />
 
                 {/* Section 4: Prada-Inspired "New Arrivals" Horizontal 4:5 Carousel with Women | Kids Switcher & Progress Bar (Compact Height) */}
                 <section className="w-full bg-white py-7 sm:py-8">
@@ -4599,6 +4553,56 @@ export default function App() {
                           transform: `scaleX(${Math.max(0.2, Math.min(1, newArrivalsScrollProgress / 100))})`,
                         }}
                       />
+                    </div>
+                  </div>
+                </section>
+
+                {/* Section 3: Full-Bleed Middle Campaign Image Box (Configurable in /admin — Scaled +6% proportionally on desktop lg:) */}
+                <section className="relative w-full h-[74vh] min-h-[520px] max-h-[820px] lg:h-[78.5vh] lg:min-h-[551px] lg:max-h-[869px] bg-zinc-950 overflow-hidden border-y border-zinc-950">
+                  <div className="h-full w-full opacity-95">
+                    <ProductImage
+                      src={
+                        siteBanners.homeMiddleBannerUrl ||
+                        siteBanners.homeMiddleDesktopBannerUrl ||
+                        'studio://kids-junior-leather-bomber'
+                      }
+                      desktopSrc={siteBanners.homeMiddleDesktopBannerUrl}
+                      alt={
+                        siteBanners.homeMiddleTitle ||
+                        'SAMO Kids Campaign — MINIS 1 To 5, CHILDREN 6+ & Teen 13+'
+                      }
+                      category="CHILDREN 6+"
+                      styleType="Sport Chic"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+
+                  {/* Measured contrast scrim (7% lighter overlay) */}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/78 via-black/28 to-black/18" />
+
+                  {/* Bottom-Center Campaign Title & Underlined White CTA Link (Matching Shop Women / Shop Kids, scaled +6% on desktop) */}
+                  <div className="absolute inset-x-0 bottom-10 lg:bottom-[42px] z-20 flex flex-col items-center px-4 text-center lg:scale-[1.06] lg:origin-bottom">
+                    <h2
+                      className="font-display text-white font-extrabold tracking-[0.14em] uppercase mb-4"
+                      style={{ fontSize: 'clamp(2rem, 4vw, 3.5rem)', textWrap: 'balance' }}
+                    >
+                      {!siteBanners.homeMiddleTitle ||
+                      siteBanners.homeMiddleTitle.trim().toUpperCase() ===
+                        'SAMO KIDS COLLECTION'
+                        ? 'KIDS COLLECTION'
+                        : siteBanners.homeMiddleTitle}
+                    </h2>
+                    <div className="flex flex-wrap items-center justify-center gap-7 sm:gap-9">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleNavigate('/kids');
+                          setSelectedCategory('all');
+                        }}
+                        className="px-2 py-1 text-white text-xs sm:text-[13px] font-bold tracking-[0.18em] uppercase underline underline-offset-[7px] decoration-white/80 hover:decoration-white hover:opacity-80 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        EXPLORE CATALOG
+                      </button>
                     </div>
                   </div>
                 </section>
