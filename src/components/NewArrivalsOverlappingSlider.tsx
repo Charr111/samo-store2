@@ -25,6 +25,7 @@ interface OverlappingCardProps {
   cardWidth: number;
   x: MotionValue<number>;
   product: ProductItem;
+  eager: boolean;
   suppressClickUntilRef: React.MutableRefObject<number>;
   onSelectProduct: (product: ProductItem) => void;
 }
@@ -36,6 +37,7 @@ const OverlappingCard: React.FC<OverlappingCardProps> = React.memo(
     cardWidth,
     x,
     product,
+    eager,
     suppressClickUntilRef,
     onSelectProduct,
   }) => {
@@ -90,6 +92,7 @@ const OverlappingCard: React.FC<OverlappingCardProps> = React.memo(
             alt={product.name}
             category={product.category}
             styleType={product.style}
+            eager={eager}
             className="h-full w-full pointer-events-none"
           />
           {!product.inStock ? (
@@ -145,6 +148,14 @@ export const NewArrivalsOverlappingSlider: React.FC<
   const suppressClickUntilRef = useRef<number>(0);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
   const didDragRef = useRef<boolean>(false);
+  const animControlsRef = useRef<ReturnType<typeof animate> | null>(null);
+
+  const stopAnimation = () => {
+    if (animControlsRef.current) {
+      animControlsRef.current.stop();
+      animControlsRef.current = null;
+    }
+  };
 
   const [containerWidth, setContainerWidth] = useState<number>(() => {
     if (typeof window !== 'undefined') {
@@ -244,11 +255,13 @@ export const NewArrivalsOverlappingSlider: React.FC<
   const maxOffset = maxIndex * layout.step;
 
   useEffect(() => {
+    stopAnimation();
     setActiveIndex(0);
     x.set(0);
   }, [departmentKey, x]);
 
   useEffect(() => {
+    stopAnimation();
     const clampedIndex = Math.min(activeIndex, maxIndex);
     if (clampedIndex !== activeIndex) {
       setActiveIndex(clampedIndex);
@@ -256,7 +269,14 @@ export const NewArrivalsOverlappingSlider: React.FC<
     x.set(-clampedIndex * layout.step);
   }, [layout.step, maxIndex]);
 
+  useEffect(() => {
+    return () => {
+      stopAnimation();
+    };
+  }, []);
+
   const animateToIndex = (targetIdx: number) => {
+    stopAnimation();
     const clamped = Math.max(0, Math.min(maxIndex, targetIdx));
     setActiveIndex(clamped);
     const targetX = -clamped * layout.step;
@@ -264,15 +284,32 @@ export const NewArrivalsOverlappingSlider: React.FC<
       x.set(targetX);
       return;
     }
-    animate(x, targetX, {
+    animControlsRef.current = animate(x, targetX, {
       type: 'spring',
       stiffness: 320,
       damping: 34,
       mass: 0.85,
+      onComplete: () => {
+        animControlsRef.current = null;
+      },
     });
   };
 
+  const snapToNearestIfUnaligned = () => {
+    const step = Math.max(1, layout.step);
+    const currentX = x.get();
+    const nearestIdx = Math.max(
+      0,
+      Math.min(maxIndex, Math.round(-currentX / step))
+    );
+    const alignedX = -nearestIdx * step;
+    if (Math.abs(currentX - alignedX) > 1) {
+      animateToIndex(nearestIdx);
+    }
+  };
+
   const handlePanStart = () => {
+    stopAnimation();
     dragStartXRef.current = x.get();
     dragDistanceRef.current = 0;
   };
@@ -307,7 +344,11 @@ export const NewArrivalsOverlappingSlider: React.FC<
       didDragRef.current = true;
       suppressClickUntilRef.current = Date.now() + 350;
     }
-    const projectedX = x.get() + info.velocity.x * 0.12;
+    const velocityShift = Math.max(
+      -layout.step * 2,
+      Math.min(layout.step * 2, info.velocity.x * 0.14)
+    );
+    const projectedX = x.get() + velocityShift;
     const rawIndex = Math.round(-projectedX / Math.max(1, layout.step));
     const nextIndex = Math.max(0, Math.min(maxIndex, rawIndex));
     animateToIndex(nextIndex);
@@ -354,9 +395,15 @@ export const NewArrivalsOverlappingSlider: React.FC<
         }}
         onPointerUp={() => {
           pointerDownPosRef.current = null;
+          window.requestAnimationFrame(() => {
+            if (!animControlsRef.current) {
+              snapToNearestIfUnaligned();
+            }
+          });
         }}
         onPointerCancel={() => {
           pointerDownPosRef.current = null;
+          snapToNearestIfUnaligned();
         }}
         onClickCapture={(e) => {
           if (
@@ -382,6 +429,10 @@ export const NewArrivalsOverlappingSlider: React.FC<
             cardWidth={layout.cardWidth}
             x={x}
             product={product}
+            eager={
+              index >= activeIndex &&
+              index <= activeIndex + layout.visibleCards + 1
+            }
             suppressClickUntilRef={suppressClickUntilRef}
             onSelectProduct={onSelectProduct}
           />
