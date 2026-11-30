@@ -700,6 +700,7 @@ async function startServer() {
           ? (existingBanners.googleSheetsSync as Record<string, unknown>)
           : {};
       mergedSiteBanners = {
+        ...existingBanners,
         ...incomingBanners,
         googleSheetsSync: {
           ...existingSheets,

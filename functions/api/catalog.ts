@@ -1605,6 +1605,7 @@ export async function applyCatalogPatch(
     effectivePatch = {
       ...patch,
       siteBanners: {
+        ...existingBanners,
         ...incomingBanners,
         googleSheetsSync: {
           ...existingSheets,
