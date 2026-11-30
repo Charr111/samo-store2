@@ -52,52 +52,20 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
     }
     return false;
   });
-  const [mobileViewportHeight, setMobileViewportHeight] = useState<number | null>(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 768 && window.innerHeight > 300) {
-      return window.innerHeight;
-    }
-    return null;
-  });
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    let lastWidth = window.innerWidth;
-
-    const syncMobileHeight = () => {
-      setIsDesktopViewport(window.innerWidth >= 1024);
-      if (window.innerWidth < 768 && window.innerHeight > 300) {
-        setMobileViewportHeight(window.innerHeight);
-      } else {
-        setMobileViewportHeight(null);
-      }
-      lastWidth = window.innerWidth;
-    };
-
-    syncMobileHeight();
-
-    const handleResize = () => {
-      const currentWidth = window.innerWidth;
-      if (
-        Math.abs(currentWidth - lastWidth) > 20 ||
-        (currentWidth >= 1024 && lastWidth < 1024) ||
-        (currentWidth < 1024 && lastWidth >= 1024) ||
-        (currentWidth >= 768 && lastWidth < 768) ||
-        (currentWidth < 768 && lastWidth >= 768)
-      ) {
-        syncMobileHeight();
-      }
-    };
-
-    const handleOrientationChange = () => {
-      window.setTimeout(syncMobileHeight, 120);
-    };
-
-    window.addEventListener('resize', handleResize, { passive: true });
-    window.addEventListener('orientationchange', handleOrientationChange, { passive: true });
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('orientationchange', handleOrientationChange);
-    };
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mql = window.matchMedia('(min-width: 1024px)');
+    const syncDesktopViewport = () => setIsDesktopViewport(mql.matches);
+    syncDesktopViewport();
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', syncDesktopViewport);
+      return () => mql.removeEventListener('change', syncDesktopViewport);
+    }
+    mql.addListener(syncDesktopViewport);
+    return () => mql.removeListener(syncDesktopViewport);
   }, []);
 
   const resolvedVideoPair = resolveBannerMediaPair(
@@ -225,10 +193,7 @@ export const HeroVideoSection: React.FC<HeroVideoSectionProps> = ({
   };
 
   return (
-    <section
-      style={mobileViewportHeight ? { height: `${mobileViewportHeight}px` } : undefined}
-      className="relative w-full h-[100svh] md:h-[94vh] md:min-h-[600px] md:max-h-[980px] bg-zinc-950 overflow-hidden border-b border-zinc-950 touch-pan-y"
-    >
+    <section className="relative w-full h-[100svh] md:h-[94vh] md:min-h-[600px] md:max-h-[980px] bg-zinc-950 overflow-hidden border-b border-zinc-950 touch-pan-y">
       {/* Background Video or Admin-Selected Image Banner */}
       {!showImageBanner ? (
         <video

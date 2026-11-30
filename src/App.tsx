@@ -1836,8 +1836,14 @@ export default function App() {
     };
   }, [currentRoute, currentUser?.email]);
 
+  const didMountRouteScrollRef = useRef(false);
+
   // Scroll to top whenever route or selected category changes
   useEffect(() => {
+    if (!didMountRouteScrollRef.current) {
+      didMountRouteScrollRef.current = true;
+      if (window.scrollY <= 0) return;
+    }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
