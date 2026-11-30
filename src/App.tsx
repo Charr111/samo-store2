@@ -114,6 +114,7 @@ import {
 import { Navbar } from './components/Navbar';
 import { HeroVideoSection } from './components/HeroVideoSection';
 import { SignalMotionSection } from './components/SignalMotionSection';
+import { NewArrivalsOverlappingSlider } from './components/NewArrivalsOverlappingSlider';
 import { ProductImage } from './components/ProductImage';
 import { CategoryBannerMedia } from './components/CategoryBannerMedia';
 import { CatalogProductCard } from './components/CatalogProductCard';
@@ -793,9 +794,6 @@ export default function App() {
   const [homeCategoryDept, setHomeCategoryDept] = useState<Department>('women');
   const [homeNewArrivalsDept, setHomeNewArrivalsDept] =
     useState<Department>('women');
-  const [newArrivalsScrollProgress, setNewArrivalsScrollProgress] =
-    useState<number>(28);
-  const newArrivalsScrollRef = useRef<HTMLDivElement | null>(null);
   const [bagsScrollProgress, setBagsScrollProgress] = useState<number>(28);
   const bagsScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -3752,25 +3750,6 @@ export default function App() {
     [publicProducts, homeNewArrivalsDept]
   );
 
-  const handleNewArrivalsScroll = () => {
-    const el = newArrivalsScrollRef.current;
-    if (!el) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 4) {
-      setNewArrivalsScrollProgress(100);
-      return;
-    }
-    const ratio = Math.min(1, Math.max(0, el.scrollLeft / maxScroll));
-    setNewArrivalsScrollProgress(Math.round(25 + ratio * 75));
-  };
-
-  const scrollNewArrivalsCarousel = (direction: -1 | 1) => {
-    const el = newArrivalsScrollRef.current;
-    if (!el) return;
-    const step = Math.max(280, Math.round(el.clientWidth * 0.72));
-    el.scrollBy({ left: direction * step, behavior: 'smooth' });
-  };
-
   // Home Bags Collection Carousel Products (Women's Bags only, ordered by homeBagsOrder 1, 2, 3...)
   const homeBagsProducts = useMemo(
     () => orderHomeBagsProducts(publicProducts),
@@ -4277,8 +4256,8 @@ export default function App() {
                 <section className="w-full bg-white pt-10 pb-8">
                   <div className="max-w-xl mx-auto px-6 text-center space-y-5 mb-7">
                     <p className="text-xs sm:text-[13px] text-zinc-800 leading-relaxed font-normal">
-                      Rooted in memory and shaped by transformation, evolving forms
-                      and refined details reveal new expressions of individuality.
+                      From signature silhouettes to the newest forms, architectural
+                      structure and refined details unite in modern elegance.
                     </p>
 
                     {/* Women Department Header Tab (Kids tab removed from Section 2 per request) */}
@@ -4437,10 +4416,6 @@ export default function App() {
                     <h2 className="text-base sm:text-lg font-bold tracking-tight text-zinc-950">
                       New Arrivals
                     </h2>
-                    <p className="text-xs sm:text-[13px] text-zinc-800 leading-relaxed font-normal">
-                      Rooted in memory and shaped by transformation, evolving forms
-                      and refined details reveal new expressions of individuality.
-                    </p>
 
                     <div
                       className="pt-0.5 flex items-center justify-center gap-7"
@@ -4451,16 +4426,7 @@ export default function App() {
                         type="button"
                         role="tab"
                         aria-selected={homeNewArrivalsDept === 'women'}
-                        onClick={() => {
-                          setHomeNewArrivalsDept('women');
-                          setNewArrivalsScrollProgress(28);
-                          if (newArrivalsScrollRef.current) {
-                            newArrivalsScrollRef.current.scrollTo({
-                              left: 0,
-                              behavior: 'smooth',
-                            });
-                          }
-                        }}
+                        onClick={() => setHomeNewArrivalsDept('women')}
                         className={`pb-1 text-xs sm:text-[13px] tracking-[0.02em] transition-colors cursor-pointer ${
                           homeNewArrivalsDept === 'women'
                             ? 'font-semibold text-zinc-950 border-b-2 border-zinc-950'
@@ -4473,16 +4439,7 @@ export default function App() {
                         type="button"
                         role="tab"
                         aria-selected={homeNewArrivalsDept === 'kids'}
-                        onClick={() => {
-                          setHomeNewArrivalsDept('kids');
-                          setNewArrivalsScrollProgress(28);
-                          if (newArrivalsScrollRef.current) {
-                            newArrivalsScrollRef.current.scrollTo({
-                              left: 0,
-                              behavior: 'smooth',
-                            });
-                          }
-                        }}
+                        onClick={() => setHomeNewArrivalsDept('kids')}
                         className={`pb-1 text-xs sm:text-[13px] tracking-[0.02em] transition-colors cursor-pointer ${
                           homeNewArrivalsDept === 'kids'
                             ? 'font-semibold text-zinc-950 border-b-2 border-zinc-950'
@@ -4494,66 +4451,15 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Horizontal Swipeable / Scrollable 4:5 Carousel (Slightly smaller height) */}
-                  <div className="relative w-full group/carousel">
-                    <div
-                      ref={newArrivalsScrollRef}
-                      onScroll={handleNewArrivalsScroll}
-                      className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-[2px] bg-white"
-                    >
-                      {homeNewArrivalsProducts.map((product) => (
-                        <article
-                          key={product.id}
-                          onClick={() => handleOpenProductModal(product)}
-                          className="w-[62vw] sm:w-[40vw] lg:w-[calc(25%-1.5px)] shrink-0 snap-start cursor-pointer group bg-white flex flex-col"
-                        >
-                          <div className="aspect-[4/5] max-h-[310px] sm:max-h-[340px] lg:max-h-[360px] w-full bg-[#EFEFEF] overflow-hidden relative">
-                            <ProductImage
-                              src={product.imageUrl}
-                              alt={product.name}
-                              category={product.category}
-                              styleType={product.style}
-                              className="h-full w-full transition-transform duration-500 group-hover:scale-[1.02]"
-                            />
-                          </div>
-                          <div className="py-2.5 px-3 text-center bg-white">
-                            <h3 className="text-xs sm:text-[13px] font-semibold tracking-[0.01em] text-zinc-950 group-hover:underline truncate">
-                              {product.name}
-                            </h3>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-
-                    {/* Desktop Left / Right Navigation Chevrons */}
-                    <button
-                      type="button"
-                      onClick={() => scrollNewArrivalsCarousel(-1)}
-                      aria-label="Scroll New Arrivals Left"
-                      className="hidden lg:flex items-center justify-center w-8 h-8 absolute left-3 top-[42%] -translate-y-1/2 z-10 bg-white/80 hover:bg-white text-zinc-950 transition-opacity cursor-pointer"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => scrollNewArrivalsCarousel(1)}
-                      aria-label="Scroll New Arrivals Right"
-                      className="hidden lg:flex items-center justify-center w-8 h-8 absolute right-3 top-[42%] -translate-y-1/2 z-10 bg-white/80 hover:bg-white text-zinc-950 transition-opacity cursor-pointer"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Centered Horizontal Scroll Progress Bar (matching Video 1) */}
-                  <div className="mt-2.5 flex justify-center px-6">
-                    <div className="w-44 sm:w-56 h-[2px] bg-zinc-200 relative overflow-hidden">
-                      <div
-                        className="h-full w-full bg-zinc-950 origin-left transition-transform duration-150 will-change-transform"
-                        style={{
-                          transform: `scaleX(${Math.max(0.2, Math.min(1, newArrivalsScrollProgress / 100))})`,
-                        }}
-                      />
-                    </div>
+                  <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+                    <NewArrivalsOverlappingSlider
+                      products={homeNewArrivalsProducts}
+                      departmentKey={homeNewArrivalsDept}
+                      onSelectProduct={handleOpenProductModal}
+                      onViewAll={() =>
+                        handleNavigate('/new-arrivals', homeNewArrivalsDept)
+                      }
+                    />
                   </div>
                 </section>
 
@@ -4613,10 +4519,6 @@ export default function App() {
                     <h2 className="text-base sm:text-lg font-bold tracking-tight text-zinc-950">
                       Bags Collection
                     </h2>
-                    <p className="text-xs sm:text-[13px] text-zinc-800 leading-relaxed font-normal">
-                      From signature silhouettes to the newest forms, architectural
-                      structure and refined details unite in modern elegance.
-                    </p>
 
                     <div
                       className="pt-0.5 flex items-center justify-center gap-7"
