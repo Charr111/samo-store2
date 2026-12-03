@@ -794,20 +794,25 @@ export default function App() {
   const [homeCategoryDept, setHomeCategoryDept] = useState<Department>('women');
   const [homeNewArrivalsDept, setHomeNewArrivalsDept] =
     useState<Department>('women');
-  const [bagsScrollProgress, setBagsScrollProgress] = useState<number>(28);
   const bagsScrollRef = useRef<HTMLDivElement | null>(null);
-  const [isBagsMouseDragging, setIsBagsMouseDragging] =
-    useState<boolean>(false);
+  const bagsProgressBarRef = useRef<HTMLDivElement | null>(null);
+  const bagsGlideRafRef = useRef<number | null>(null);
   const bagsMouseDragRef = useRef<{
     isDown: boolean;
     startX: number;
     startScrollLeft: number;
+    lastX: number;
+    lastTime: number;
+    velocityPxPerMs: number;
     didDrag: boolean;
     pointerId: number | null;
   }>({
     isDown: false,
     startX: 0,
     startScrollLeft: 0,
+    lastX: 0,
+    lastTime: 0,
+    velocityPxPerMs: 0,
     didDrag: false,
     pointerId: null,
   });
@@ -3801,39 +3806,95 @@ export default function App() {
     handleOpenProductModal(product);
   };
 
+  const cancelBagsGlide = () => {
+    if (bagsGlideRafRef.current !== null) {
+      window.cancelAnimationFrame(bagsGlideRafRef.current);
+      bagsGlideRafRef.current = null;
+    }
+  };
+
+  useEffect(() => () => cancelBagsGlide(), []);
+
   const handleBagsScroll = () => {
     const el = bagsScrollRef.current;
-    if (!el) return;
+    const bar = bagsProgressBarRef.current;
+    if (!el || !bar) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 4) {
-      setBagsScrollProgress(100);
-      return;
-    }
-    const ratio = Math.min(1, Math.max(0, el.scrollLeft / maxScroll));
-    setBagsScrollProgress(Math.round(25 + ratio * 75));
+    const progress =
+      maxScroll <= 4
+        ? 1
+        : 0.25 + Math.min(1, Math.max(0, el.scrollLeft / maxScroll)) * 0.75;
+    bar.style.transform = `scaleX(${Math.max(0.2, Math.min(1, progress)).toFixed(4)})`;
   };
 
   const scrollBagsCarousel = (direction: -1 | 1) => {
     const el = bagsScrollRef.current;
     if (!el) return;
+    cancelBagsGlide();
     const step = Math.max(280, Math.round(el.clientWidth * 0.72));
     el.scrollBy({ left: direction * step, behavior: 'smooth' });
   };
 
-  const endBagsMouseDrag = (el: HTMLDivElement) => {
+  const glideBagsToTarget = (el: HTMLDivElement, rawTarget: number) => {
+    cancelBagsGlide();
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const target = Math.max(0, Math.min(maxScroll, rawTarget));
+    const start = el.scrollLeft;
+    const distance = target - start;
+    if (Math.abs(distance) < 1) return;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      el.scrollLeft = target;
+      return;
+    }
+    const duration = 280;
+    const startTime = performance.now();
+    const stepFrame = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.scrollLeft = start + distance * eased;
+      if (t < 1) {
+        bagsGlideRafRef.current = window.requestAnimationFrame(stepFrame);
+      } else {
+        bagsGlideRafRef.current = null;
+      }
+    };
+    bagsGlideRafRef.current = window.requestAnimationFrame(stepFrame);
+  };
+
+  const endBagsMouseDrag = (el: HTMLDivElement, shouldGlide = true) => {
     if (!bagsMouseDragRef.current.isDown) return;
     const pid = bagsMouseDragRef.current.pointerId;
+    const didDrag = bagsMouseDragRef.current.didDrag;
+    const velocityPxPerMs = bagsMouseDragRef.current.velocityPxPerMs;
     bagsMouseDragRef.current.isDown = false;
     bagsMouseDragRef.current.pointerId = null;
-    setIsBagsMouseDragging(false);
+    el.classList.remove('cursor-grabbing', 'select-none');
     if (pid !== null && typeof el.releasePointerCapture === 'function') {
       try {
         if (el.hasPointerCapture(pid)) {
           el.releasePointerCapture(pid);
         }
       } catch {
-        // Ignore if pointer capture was already released
+        // Ignore if already released
       }
+    }
+    if (shouldGlide && didDrag) {
+      const firstCard = el.firstElementChild as HTMLElement | null;
+      const cardStep = Math.max(
+        180,
+        (firstCard ? firstCard.getBoundingClientRect().width : 300) + 2
+      );
+      const clampedMomentum = Math.max(
+        -cardStep * 1.25,
+        Math.min(cardStep * 1.25, -velocityPxPerMs * 180)
+      );
+      const projected = el.scrollLeft + clampedMomentum;
+      const snapped = Math.round(projected / cardStep) * cardStep;
+      glideBagsToTarget(el, snapped);
     }
   };
 
@@ -4569,7 +4630,11 @@ export default function App() {
                         role="tab"
                         aria-selected={true}
                         onClick={() => {
-                          setBagsScrollProgress(28);
+                          cancelBagsGlide();
+                          if (bagsProgressBarRef.current) {
+                            bagsProgressBarRef.current.style.transform =
+                              'scaleX(0.28)';
+                          }
                           if (bagsScrollRef.current) {
                             bagsScrollRef.current.scrollTo({
                               left: 0,
@@ -4589,19 +4654,23 @@ export default function App() {
                     <div
                       ref={bagsScrollRef}
                       onScroll={handleBagsScroll}
+                      onWheel={() => cancelBagsGlide()}
                       onDragStart={(e) => e.preventDefault()}
                       onPointerDown={(e) => {
                         if (e.pointerType !== 'mouse' || e.button !== 0) return;
                         const el = bagsScrollRef.current;
                         if (!el) return;
+                        cancelBagsGlide();
                         bagsMouseDragRef.current = {
                           isDown: true,
                           startX: e.clientX,
                           startScrollLeft: el.scrollLeft,
+                          lastX: e.clientX,
+                          lastTime: performance.now(),
+                          velocityPxPerMs: 0,
                           didDrag: false,
                           pointerId: e.pointerId,
                         };
-                        setIsBagsMouseDragging(true);
                       }}
                       onPointerMove={(e) => {
                         if (
@@ -4612,13 +4681,27 @@ export default function App() {
                         }
                         const el = bagsScrollRef.current;
                         if (!el) return;
+                        const now = performance.now();
+                        const dt = Math.max(
+                          8,
+                          now - bagsMouseDragRef.current.lastTime
+                        );
+                        const instVel =
+                          (e.clientX - bagsMouseDragRef.current.lastX) / dt;
+                        bagsMouseDragRef.current.velocityPxPerMs =
+                          bagsMouseDragRef.current.velocityPxPerMs * 0.35 +
+                          instVel * 0.65;
+                        bagsMouseDragRef.current.lastX = e.clientX;
+                        bagsMouseDragRef.current.lastTime = now;
+
                         const dx = e.clientX - bagsMouseDragRef.current.startX;
                         if (
                           !bagsMouseDragRef.current.didDrag &&
-                          Math.abs(dx) > 5
+                          Math.abs(dx) > 4
                         ) {
                           bagsMouseDragRef.current.didDrag = true;
                           bagsSuppressClickUntilRef.current = Date.now() + 350;
+                          el.classList.add('cursor-grabbing', 'select-none');
                           if (typeof el.setPointerCapture === 'function') {
                             try {
                               el.setPointerCapture(e.pointerId);
@@ -4636,11 +4719,11 @@ export default function App() {
                       }}
                       onPointerUp={(e) => {
                         if (e.pointerType !== 'mouse') return;
-                        endBagsMouseDrag(e.currentTarget);
+                        endBagsMouseDrag(e.currentTarget, true);
                       }}
                       onPointerCancel={(e) => {
                         if (e.pointerType !== 'mouse') return;
-                        endBagsMouseDrag(e.currentTarget);
+                        endBagsMouseDrag(e.currentTarget, true);
                       }}
                       onPointerLeave={(e) => {
                         if (e.pointerType !== 'mouse') return;
@@ -4648,7 +4731,7 @@ export default function App() {
                           bagsMouseDragRef.current.isDown &&
                           !bagsMouseDragRef.current.didDrag
                         ) {
-                          endBagsMouseDrag(e.currentTarget);
+                          endBagsMouseDrag(e.currentTarget, false);
                         }
                       }}
                       onClickCapture={(e) => {
@@ -4661,11 +4744,7 @@ export default function App() {
                           bagsMouseDragRef.current.didDrag = false;
                         }
                       }}
-                      className={`flex overflow-x-auto no-scrollbar gap-[2px] bg-white lg:cursor-grab ${
-                        isBagsMouseDragging
-                          ? 'cursor-grabbing select-none'
-                          : 'snap-x snap-mandatory'
-                      }`}
+                      className="flex overflow-x-auto max-lg:snap-x max-lg:snap-mandatory overscroll-x-contain no-scrollbar gap-[2px] bg-white lg:cursor-grab"
                     >
                       {homeBagsProducts.map((product) => (
                         <article
@@ -4714,9 +4793,10 @@ export default function App() {
                   <div className="mt-2.5 flex justify-center px-6">
                     <div className="w-44 sm:w-56 h-[2px] bg-zinc-200 relative overflow-hidden">
                       <div
-                        className="h-full w-full bg-zinc-950 origin-left transition-transform duration-150 will-change-transform"
+                        ref={bagsProgressBarRef}
+                        className="h-full w-full bg-zinc-950 origin-left will-change-transform"
                         style={{
-                          transform: `scaleX(${Math.max(0.2, Math.min(1, bagsScrollProgress / 100))})`,
+                          transform: 'scaleX(0.28)',
                         }}
                       />
                     </div>

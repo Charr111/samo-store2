@@ -153,6 +153,9 @@ export const NewArrivalsOverlappingSlider: React.FC<
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const wheelSnapTimerRef = useRef<number | null>(null);
+  const wheelGestureStartXRef = useRef<number | null>(null);
+  const wheelAxisLockRef = useRef<'x' | 'y' | null>(null);
+  const wheelAxisResetTimerRef = useRef<number | null>(null);
   const dragStartXRef = useRef<number>(0);
   const dragDistanceRef = useRef<number>(0);
   const suppressClickUntilRef = useRef<number>(0);
@@ -165,6 +168,12 @@ export const NewArrivalsOverlappingSlider: React.FC<
       window.clearTimeout(wheelSnapTimerRef.current);
       wheelSnapTimerRef.current = null;
     }
+    if (wheelAxisResetTimerRef.current !== null) {
+      window.clearTimeout(wheelAxisResetTimerRef.current);
+      wheelAxisResetTimerRef.current = null;
+    }
+    wheelGestureStartXRef.current = null;
+    wheelAxisLockRef.current = null;
   };
 
   const stopAnimation = () => {
@@ -409,31 +418,58 @@ export const NewArrivalsOverlappingSlider: React.FC<
     const handleWheel = (e: WheelEvent) => {
       const absX = Math.abs(e.deltaX);
       const absY = Math.abs(e.deltaY);
-      const isHorizontalGesture =
-        (absX > absY && absX > 2) || (e.shiftKey && absY > 2);
-      if (!isHorizontalGesture) return;
+      const isShiftHorizontal = e.shiftKey && absY > 0;
 
+      if (wheelAxisResetTimerRef.current !== null) {
+        window.clearTimeout(wheelAxisResetTimerRef.current);
+      }
+      wheelAxisResetTimerRef.current = window.setTimeout(() => {
+        wheelAxisLockRef.current = null;
+        wheelAxisResetTimerRef.current = null;
+      }, 220);
+
+      if (wheelAxisLockRef.current === null) {
+        if (isShiftHorizontal || (absX > 0 && absX >= absY)) {
+          wheelAxisLockRef.current = 'x';
+        } else if (absY > absX && absY > 0) {
+          wheelAxisLockRef.current = 'y';
+        }
+      }
+
+      if (wheelAxisLockRef.current !== 'x') return;
+
+      // Always preventDefault on frame #1 of a horizontal gesture so macOS Safari NEVER triggers page Back/Forward swipe navigation
       e.preventDefault();
       stopAnimation();
-      clearWheelSnapTimer();
+      if (wheelSnapTimerRef.current !== null) {
+        window.clearTimeout(wheelSnapTimerRef.current);
+        wheelSnapTimerRef.current = null;
+      }
 
-      const delta = absX >= absY ? e.deltaX : e.deltaY;
       const {
         step,
         maxIndex: currentMaxIndex,
         maxOffset: currentMaxOffset,
-        animateToIndex: snapFn,
       } = latestWheelStateRef.current;
 
+      if (currentMaxOffset <= 0) return;
+
+      if (wheelGestureStartXRef.current === null) {
+        wheelGestureStartXRef.current = x.get();
+      }
+
+      const rawDelta = isShiftHorizontal ? e.deltaY : e.deltaX;
+      const delta = rawDelta * 1.15;
       const rawNextX = x.get() - delta;
+
       let clampedX = rawNextX;
       if (rawNextX > 0) {
-        clampedX = Math.min(40, rawNextX * 0.25);
+        clampedX = Math.min(36, rawNextX * 0.22);
       } else if (rawNextX < -currentMaxOffset) {
         const over = rawNextX + currentMaxOffset;
         clampedX = Math.max(
-          -currentMaxOffset - 40,
-          -currentMaxOffset + over * 0.25
+          -currentMaxOffset - 36,
+          -currentMaxOffset + over * 0.22
         );
       }
 
@@ -450,12 +486,22 @@ export const NewArrivalsOverlappingSlider: React.FC<
         wheelSnapTimerRef.current = null;
         const latest = latestWheelStateRef.current;
         const s = Math.max(1, latest.step);
-        const targetIdx = Math.max(
-          0,
-          Math.min(latest.maxIndex, Math.round(-x.get() / s))
-        );
-        latest.animateToIndex(targetIdx);
-      }, 140);
+        const startX = wheelGestureStartXRef.current;
+        wheelGestureStartXRef.current = null;
+        const currentX = x.get();
+
+        let targetIdx = Math.round(-currentX / s);
+        if (startX !== null) {
+          const startIdx = Math.round(-startX / s);
+          const moved = currentX - startX;
+          if (targetIdx === startIdx && Math.abs(moved) > 45) {
+            targetIdx = moved < 0 ? startIdx + 1 : startIdx - 1;
+          }
+        }
+
+        const clampedIdx = Math.max(0, Math.min(latest.maxIndex, targetIdx));
+        latest.animateToIndex(clampedIdx);
+      }, 120);
     };
 
     el.addEventListener('wheel', handleWheel, { passive: false });
@@ -474,7 +520,7 @@ export const NewArrivalsOverlappingSlider: React.FC<
       : 1;
 
   return (
-    <div ref={containerRef} className="w-full">
+    <div ref={containerRef} className="w-full overscroll-x-contain">
       <motion.div
         ref={stageRef}
         onPointerDown={(e) => {
@@ -517,7 +563,7 @@ export const NewArrivalsOverlappingSlider: React.FC<
         onPan={handlePan}
         onPanEnd={handlePanEnd}
         style={{ height: layout.cardHeight }}
-        className="relative w-full overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing"
+        className="relative w-full overflow-hidden touch-pan-y overscroll-x-contain select-none cursor-grab active:cursor-grabbing"
       >
         {visibleSlice.map(({ product, index }) => (
           <OverlappingCard
