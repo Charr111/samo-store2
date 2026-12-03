@@ -151,12 +151,21 @@ export const NewArrivalsOverlappingSlider: React.FC<
   NewArrivalsOverlappingSliderProps
 > = ({ products, departmentKey, onSelectProduct, onViewAll }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const wheelSnapTimerRef = useRef<number | null>(null);
   const dragStartXRef = useRef<number>(0);
   const dragDistanceRef = useRef<number>(0);
   const suppressClickUntilRef = useRef<number>(0);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
   const didDragRef = useRef<boolean>(false);
   const animControlsRef = useRef<ReturnType<typeof animate> | null>(null);
+
+  const clearWheelSnapTimer = () => {
+    if (wheelSnapTimerRef.current !== null) {
+      window.clearTimeout(wheelSnapTimerRef.current);
+      wheelSnapTimerRef.current = null;
+    }
+  };
 
   const stopAnimation = () => {
     if (animControlsRef.current) {
@@ -263,6 +272,7 @@ export const NewArrivalsOverlappingSlider: React.FC<
   const maxOffset = maxIndex * layout.step;
 
   useEffect(() => {
+    clearWheelSnapTimer();
     stopAnimation();
     setActiveIndex(0);
     x.set(0);
@@ -279,6 +289,7 @@ export const NewArrivalsOverlappingSlider: React.FC<
 
   useEffect(() => {
     return () => {
+      clearWheelSnapTimer();
       stopAnimation();
     };
   }, []);
@@ -317,6 +328,7 @@ export const NewArrivalsOverlappingSlider: React.FC<
   };
 
   const handlePanStart = () => {
+    clearWheelSnapTimer();
     stopAnimation();
     dragStartXRef.current = x.get();
     dragDistanceRef.current = 0;
@@ -375,7 +387,84 @@ export const NewArrivalsOverlappingSlider: React.FC<
     return items;
   }, [products, windowStart, windowEnd]);
 
-  if (products.length === 0) {
+  const latestWheelStateRef = useRef({
+    step: layout.step,
+    maxIndex,
+    maxOffset,
+    animateToIndex,
+  });
+  latestWheelStateRef.current = {
+    step: layout.step,
+    maxIndex,
+    maxOffset,
+    animateToIndex,
+  };
+
+  const hasProducts = products.length > 0;
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || !hasProducts) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      const absX = Math.abs(e.deltaX);
+      const absY = Math.abs(e.deltaY);
+      const isHorizontalGesture =
+        (absX > absY && absX > 2) || (e.shiftKey && absY > 2);
+      if (!isHorizontalGesture) return;
+
+      e.preventDefault();
+      stopAnimation();
+      clearWheelSnapTimer();
+
+      const delta = absX >= absY ? e.deltaX : e.deltaY;
+      const {
+        step,
+        maxIndex: currentMaxIndex,
+        maxOffset: currentMaxOffset,
+        animateToIndex: snapFn,
+      } = latestWheelStateRef.current;
+
+      const rawNextX = x.get() - delta;
+      let clampedX = rawNextX;
+      if (rawNextX > 0) {
+        clampedX = Math.min(40, rawNextX * 0.25);
+      } else if (rawNextX < -currentMaxOffset) {
+        const over = rawNextX + currentMaxOffset;
+        clampedX = Math.max(
+          -currentMaxOffset - 40,
+          -currentMaxOffset + over * 0.25
+        );
+      }
+
+      x.set(clampedX);
+
+      const safeStep = Math.max(1, step);
+      const approxIndex = Math.max(
+        0,
+        Math.min(currentMaxIndex, Math.round(-clampedX / safeStep))
+      );
+      setActiveIndex((prev) => (prev === approxIndex ? prev : approxIndex));
+
+      wheelSnapTimerRef.current = window.setTimeout(() => {
+        wheelSnapTimerRef.current = null;
+        const latest = latestWheelStateRef.current;
+        const s = Math.max(1, latest.step);
+        const targetIdx = Math.max(
+          0,
+          Math.min(latest.maxIndex, Math.round(-x.get() / s))
+        );
+        latest.animateToIndex(targetIdx);
+      }, 140);
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+    };
+  }, [hasProducts, x]);
+
+  if (!hasProducts) {
     return null;
   }
 
@@ -387,6 +476,7 @@ export const NewArrivalsOverlappingSlider: React.FC<
   return (
     <div ref={containerRef} className="w-full">
       <motion.div
+        ref={stageRef}
         onPointerDown={(e) => {
           pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
           didDragRef.current = false;

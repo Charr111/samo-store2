@@ -796,6 +796,22 @@ export default function App() {
     useState<Department>('women');
   const [bagsScrollProgress, setBagsScrollProgress] = useState<number>(28);
   const bagsScrollRef = useRef<HTMLDivElement | null>(null);
+  const [isBagsMouseDragging, setIsBagsMouseDragging] =
+    useState<boolean>(false);
+  const bagsMouseDragRef = useRef<{
+    isDown: boolean;
+    startX: number;
+    startScrollLeft: number;
+    didDrag: boolean;
+    pointerId: number | null;
+  }>({
+    isDown: false,
+    startX: 0,
+    startScrollLeft: 0,
+    didDrag: false,
+    pointerId: null,
+  });
+  const bagsSuppressClickUntilRef = useRef<number>(0);
 
   // Catalog Listing Sort State
   const [catalogSortBy, setCatalogSortBy] = useState<
@@ -3804,6 +3820,23 @@ export default function App() {
     el.scrollBy({ left: direction * step, behavior: 'smooth' });
   };
 
+  const endBagsMouseDrag = (el: HTMLDivElement) => {
+    if (!bagsMouseDragRef.current.isDown) return;
+    const pid = bagsMouseDragRef.current.pointerId;
+    bagsMouseDragRef.current.isDown = false;
+    bagsMouseDragRef.current.pointerId = null;
+    setIsBagsMouseDragging(false);
+    if (pid !== null && typeof el.releasePointerCapture === 'function') {
+      try {
+        if (el.hasPointerCapture(pid)) {
+          el.releasePointerCapture(pid);
+        }
+      } catch {
+        // Ignore if pointer capture was already released
+      }
+    }
+  };
+
   const totalCartCount = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
     [cartItems]
@@ -4556,7 +4589,83 @@ export default function App() {
                     <div
                       ref={bagsScrollRef}
                       onScroll={handleBagsScroll}
-                      className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-[2px] bg-white"
+                      onDragStart={(e) => e.preventDefault()}
+                      onPointerDown={(e) => {
+                        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+                        const el = bagsScrollRef.current;
+                        if (!el) return;
+                        bagsMouseDragRef.current = {
+                          isDown: true,
+                          startX: e.clientX,
+                          startScrollLeft: el.scrollLeft,
+                          didDrag: false,
+                          pointerId: e.pointerId,
+                        };
+                        setIsBagsMouseDragging(true);
+                      }}
+                      onPointerMove={(e) => {
+                        if (
+                          e.pointerType !== 'mouse' ||
+                          !bagsMouseDragRef.current.isDown
+                        ) {
+                          return;
+                        }
+                        const el = bagsScrollRef.current;
+                        if (!el) return;
+                        const dx = e.clientX - bagsMouseDragRef.current.startX;
+                        if (
+                          !bagsMouseDragRef.current.didDrag &&
+                          Math.abs(dx) > 5
+                        ) {
+                          bagsMouseDragRef.current.didDrag = true;
+                          bagsSuppressClickUntilRef.current = Date.now() + 350;
+                          if (typeof el.setPointerCapture === 'function') {
+                            try {
+                              el.setPointerCapture(e.pointerId);
+                            } catch {
+                              // Ignore pointer capture errors
+                            }
+                          }
+                        }
+                        if (bagsMouseDragRef.current.didDrag) {
+                          e.preventDefault();
+                          el.scrollLeft =
+                            bagsMouseDragRef.current.startScrollLeft - dx;
+                          bagsSuppressClickUntilRef.current = Date.now() + 350;
+                        }
+                      }}
+                      onPointerUp={(e) => {
+                        if (e.pointerType !== 'mouse') return;
+                        endBagsMouseDrag(e.currentTarget);
+                      }}
+                      onPointerCancel={(e) => {
+                        if (e.pointerType !== 'mouse') return;
+                        endBagsMouseDrag(e.currentTarget);
+                      }}
+                      onPointerLeave={(e) => {
+                        if (e.pointerType !== 'mouse') return;
+                        if (
+                          bagsMouseDragRef.current.isDown &&
+                          !bagsMouseDragRef.current.didDrag
+                        ) {
+                          endBagsMouseDrag(e.currentTarget);
+                        }
+                      }}
+                      onClickCapture={(e) => {
+                        if (
+                          bagsMouseDragRef.current.didDrag ||
+                          Date.now() < bagsSuppressClickUntilRef.current
+                        ) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          bagsMouseDragRef.current.didDrag = false;
+                        }
+                      }}
+                      className={`flex overflow-x-auto no-scrollbar gap-[2px] bg-white lg:cursor-grab ${
+                        isBagsMouseDragging
+                          ? 'cursor-grabbing select-none'
+                          : 'snap-x snap-mandatory'
+                      }`}
                     >
                       {homeBagsProducts.map((product) => (
                         <article
