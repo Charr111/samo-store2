@@ -4376,12 +4376,18 @@ export default function App() {
                                 >
                                   {product.name}
                                 </button>
-                                <div className="shrink-0 flex items-baseline gap-1.5 font-mono-tabular text-[11px] sm:text-xs font-medium text-zinc-950">
-                                  <span>
+                                <div className="shrink-0 flex items-baseline gap-1.5 font-mono-tabular">
+                                  <span
+                                    className={
+                                      pricing.hasDiscount
+                                        ? 'text-[11px] font-bold text-zinc-950'
+                                        : 'text-[11px] sm:text-xs font-medium text-zinc-950'
+                                    }
+                                  >
                                     ${pricing.effectivePrice.toLocaleString()}
                                   </span>
                                   {pricing.hasDiscount && (
-                                    <span className="text-[10px] text-zinc-500 line-through">
+                                    <span className="text-[13.5px] sm:text-[14.5px] font-bold text-zinc-950 line-through decoration-zinc-950">
                                       ${pricing.originalPrice.toLocaleString()}
                                     </span>
                                   )}
@@ -4714,7 +4720,11 @@ export default function App() {
                           <div className="absolute inset-x-0 bottom-5 sm:bottom-7 z-10 px-5 sm:px-8 flex items-end justify-start">
                             <span className="text-[10px] font-mono-tabular uppercase tracking-[0.18em] text-zinc-200 border border-white/35 bg-black/50 px-3 py-1.5">
                               {activeCategoryBanner.department.toUpperCase()} ·{' '}
-                              {activeCategoryBanner.categoryName.toUpperCase()}
+                              {(currentRoute === '/women' ||
+                                currentRoute === '/kids') &&
+                              selectedCategory === 'all'
+                                ? 'ALL'
+                                : activeCategoryBanner.categoryName.toUpperCase()}
                             </span>
                           </div>
                         </div>

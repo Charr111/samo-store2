@@ -454,7 +454,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Slide-out Mega Drawer */}
       {drawerOpen && (
         <div className="fixed inset-x-0 top-16 bottom-0 z-50 flex bg-black/50 h-[calc(100dvh-4rem)] animate-[samoFadeIn_180ms_ease-out]">
-          <div className="w-full max-w-md bg-[#FFFFFF] text-zinc-950 h-full overflow-y-auto overscroll-contain border-r border-zinc-200 flex flex-col justify-between p-6 animate-[samoSlideInLeft_240ms_cubic-bezier(0.16,1,0.3,1)]">
+          <div className="w-full max-w-md bg-[#FFFFFF] text-zinc-950 h-full overflow-y-auto overscroll-contain border-r border-zinc-200 flex flex-col p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] animate-[samoSlideInLeft_240ms_cubic-bezier(0.16,1,0.3,1)]">
             <div>
               {/* Department Switcher Tabs */}
               <div className="grid grid-cols-2 border border-zinc-950 mb-6">
@@ -483,7 +483,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
 
               {/* Quick House Links */}
-              <div className="grid grid-cols-3 gap-2 mb-4">
+              <div
+                className={`grid gap-2 mb-5 ${
+                  drawerTab === 'kids' ? 'grid-cols-2' : 'grid-cols-3'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -493,27 +497,29 @@ export const Navbar: React.FC<NavbarProps> = ({
                     );
                     setDrawerOpen(false);
                   }}
-                  className="py-2 px-2 border border-zinc-300 text-[11px] font-bold uppercase tracking-wider hover:border-zinc-950 cursor-pointer"
+                  className="min-h-[42px] px-2.5 py-2.5 rounded-[4px] border border-zinc-300 bg-white text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-950 hover:border-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors whitespace-nowrap text-center flex items-center justify-center cursor-pointer"
                 >
                   New Arrivals
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate('/gifts');
-                    setDrawerOpen(false);
-                  }}
-                  className="py-2 px-2 border border-zinc-300 text-[11px] font-bold uppercase tracking-wider hover:border-zinc-950 cursor-pointer"
-                >
-                  Gifts
-                </button>
+                {drawerTab !== 'kids' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate('/gifts');
+                      setDrawerOpen(false);
+                    }}
+                    className="min-h-[42px] px-2.5 py-2.5 rounded-[4px] border border-zinc-300 bg-white text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-950 hover:border-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors whitespace-nowrap text-center flex items-center justify-center cursor-pointer"
+                  >
+                    Gifts
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
                     onNavigate('/showroom');
                     setDrawerOpen(false);
                   }}
-                  className="py-2 px-2 border border-zinc-300 text-[11px] font-bold uppercase tracking-wider hover:border-zinc-950 cursor-pointer"
+                  className="min-h-[42px] px-2.5 py-2.5 rounded-[4px] border border-zinc-300 bg-white text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-950 hover:border-zinc-950 hover:bg-zinc-950 hover:text-white transition-colors whitespace-nowrap text-center flex items-center justify-center cursor-pointer"
                 >
                   Showroom
                 </button>
@@ -545,13 +551,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <ChevronRight className="w-4 h-4 text-zinc-400" />
                   </button>
                 ))}
-              </div>
-            </div>
-
-            <div className="pt-6 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-zinc-200 space-y-3 text-xs tracking-wider uppercase text-zinc-600">
-              <div className="flex items-center justify-between pt-2 text-[11px] text-zinc-500">
-                <span>International Version</span>
-                <span>Language: English</span>
               </div>
             </div>
           </div>

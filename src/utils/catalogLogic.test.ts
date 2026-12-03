@@ -1188,7 +1188,7 @@ test('buildProductImageSeoAlt, generateCatalogSeoSnapshot (with customKeywords),
     products: INITIAL_PRODUCTS,
     seoConfig: snapshot,
   });
-  assert.equal(homeSeo.title, 'Official Website | SAMO');
+  assert.equal(homeSeo.title, 'SAMO | Official Website');
   assert.equal(homeSeo.canonicalUrl, 'https://samoweave.com/home');
   assert.equal(homeSeo.keywords.includes('bespoke leather coat'), true);
 
@@ -1200,7 +1200,7 @@ test('buildProductImageSeoAlt, generateCatalogSeoSnapshot (with customKeywords),
     products: INITIAL_PRODUCTS,
     seoConfig: snapshot,
   });
-  assert.equal(womenCatSeo.title, 'Women, Jacket — Official Website | SAMO');
+  assert.equal(womenCatSeo.title, 'SAMO | Official Website — Women — Jacket');
 
   const kidsMinisSeo = buildDynamicPageSeo({
     route: '/kids',
@@ -1210,7 +1210,7 @@ test('buildProductImageSeoAlt, generateCatalogSeoSnapshot (with customKeywords),
     products: INITIAL_PRODUCTS,
     seoConfig: snapshot,
   });
-  assert.equal(kidsMinisSeo.title, 'Kids, Minis — Official Website | SAMO');
+  assert.equal(kidsMinisSeo.title, 'SAMO | Official Website — Kids — Minis');
 
   const productSeo = buildDynamicPageSeo({
     route: '/women',
@@ -1222,7 +1222,7 @@ test('buildProductImageSeoAlt, generateCatalogSeoSnapshot (with customKeywords),
   });
   assert.equal(
     productSeo.title,
-    `${INITIAL_PRODUCTS[0].name} — Official Website | SAMO`
+    `SAMO | Official Website — ${INITIAL_PRODUCTS[0].name}`
   );
   assert.equal(
     Array.isArray((productSeo.jsonLd as Record<string, unknown>)['@graph']),

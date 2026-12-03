@@ -111,10 +111,18 @@ const OverlappingCard: React.FC<OverlappingCardProps> = React.memo(
             <h3 className="font-mono-tabular text-[11px] font-medium tracking-[0.06em] uppercase text-zinc-950 truncate">
               {product.name}
             </h3>
-            <div className="mt-0.5 flex items-baseline gap-1.5 font-mono-tabular text-[11px] text-zinc-700">
-              <span>${pricing.effectivePrice.toLocaleString()}</span>
+            <div className="mt-0.5 flex items-baseline gap-1.5 font-mono-tabular">
+              <span
+                className={
+                  pricing.hasDiscount
+                    ? 'text-[11px] font-bold text-zinc-950'
+                    : 'text-[11.5px] font-medium text-zinc-700'
+                }
+              >
+                ${pricing.effectivePrice.toLocaleString()}
+              </span>
               {pricing.hasDiscount && (
-                <span className="text-[10px] text-zinc-400 line-through">
+                <span className="text-[13.5px] font-bold text-zinc-950 line-through decoration-zinc-950">
                   ${pricing.originalPrice.toLocaleString()}
                 </span>
               )}

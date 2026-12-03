@@ -175,7 +175,7 @@ export function generateCatalogSeoSnapshot(
     }
     const topMaterials = Array.from(materialSet).slice(0, 4);
 
-    const title = `${deptTabPrefix}, ${cleanTabCategory} — Official Website | SAMO`;
+    const title = `SAMO | Official Website — ${deptTabPrefix} — ${cleanTabCategory}`;
     const description =
       cat.description && cat.description.trim().length > 20
         ? `${cat.description.trim()} Explore ${matchingProducts.length || 'exclusive'} pieces in ${
@@ -231,7 +231,7 @@ export function generateCatalogSeoSnapshot(
       colorName: colorNames[0],
     });
 
-    const title = `${prod.name} — Official Website | SAMO`;
+    const title = `SAMO | Official Website — ${prod.name}`;
     const priceSnippet = hasDiscount
       ? `$${effectivePrice.toLocaleString()} (${discountBadge})`
       : `$${effectivePrice.toLocaleString()}`;
@@ -291,7 +291,7 @@ export function generateCatalogSeoSnapshot(
 
   return {
     lastUpdatedAt: new Date().toISOString(),
-    siteTitleSuffix: 'Official Website | SAMO',
+    siteTitleSuffix: 'SAMO | Official Website',
     defaultDescription:
       'SAMO — Architectural ready-to-wear for Women and Kids. Discover Classic, Sport Chic, Fine Leather, Suede, Fur, Bags, and Belts.',
     defaultKeywords: activeCoreKeywords,
@@ -346,7 +346,7 @@ export function buildDynamicPageSeo(params: {
     const snap = seoConfig?.productSeoMap?.[activeProduct.id];
     const deptLabel =
       activeProduct.department === 'kids' ? 'SAMO Kids' : 'SAMO Women';
-    const title = `${activeProduct.name} — Official Website | SAMO`;
+    const title = `SAMO | Official Website — ${activeProduct.name}`;
     const description =
       snap?.description ||
       `${activeProduct.description || activeProduct.name} — Crafted in ${(
@@ -453,7 +453,7 @@ export function buildDynamicPageSeo(params: {
 
     const deptTitle = dept === 'kids' ? 'SAMO Kids' : 'SAMO Women';
     const deptTabPrefix = dept === 'kids' ? 'Kids' : 'Women';
-    const title = `${deptTabPrefix}, ${cleanTabCategory} — Official Website | SAMO`;
+    const title = `SAMO | Official Website — ${deptTabPrefix} — ${cleanTabCategory}`;
     const description =
       snap?.description ||
       matchedCat?.description ||
@@ -500,12 +500,12 @@ export function buildDynamicPageSeo(params: {
     route === '/new-arrivals' &&
     selectedCategory &&
     selectedCategory.toLowerCase() === 'kids'
-      ? 'Kids, New Arrivals — Official Website | SAMO'
+      ? 'SAMO | Official Website — Kids — New Arrivals'
       : route === '/new-arrivals' &&
         selectedCategory &&
         selectedCategory.toLowerCase() === 'women'
-      ? 'Women, New Arrivals — Official Website | SAMO'
-      : 'New Arrivals — Official Website | SAMO';
+      ? 'SAMO | Official Website — Women — New Arrivals'
+      : 'SAMO | Official Website — New Arrivals';
 
   const newArrivalsPath =
     route === '/new-arrivals' &&
@@ -523,7 +523,7 @@ export function buildDynamicPageSeo(params: {
     { title: string; description: string; path: string }
   > = {
     '/home': {
-      title: 'Official Website | SAMO',
+      title: 'SAMO | Official Website',
       description: (
         seoConfig?.defaultDescription ||
         'SAMO — Architectural ready-to-wear for Women and Kids. Discover Classic, Sport Chic, Fine Leather, Suede, Fur, Bags, and Belts.'
@@ -531,13 +531,13 @@ export function buildDynamicPageSeo(params: {
       path: '/home',
     },
     '/women': {
-      title: 'Women — Official Website | SAMO',
+      title: 'SAMO | Official Website — Women',
       description:
         'Shop SAMO Women ready-to-wear: architectural Italian cow leather biker jackets, oversized calf suede trench coats, full sets, silk tops, fur coats, and signature bags.',
       path: '/women',
     },
     '/kids': {
-      title: 'Kids — Official Website | SAMO',
+      title: 'SAMO | Official Website — Kids',
       description:
         'Explore SAMO Kids architectural outerwear, cashmere knit sets, leather bombers, and tailored denim graded in precision centimeter sizing (80 cm – 160 cm).',
       path: '/kids',
@@ -549,31 +549,31 @@ export function buildDynamicPageSeo(params: {
       path: newArrivalsPath,
     },
     '/gifts': {
-      title: 'Gifts — Official Website | SAMO',
+      title: 'SAMO | Official Website — Gifts',
       description:
         'Curated gifts from SAMO: concave top-handle leather bags, Rodeo totes, and Italian cow leather belts with brushed palladium hardware.',
       path: '/gifts',
     },
     '/showroom': {
-      title: 'Showroom — Official Website | SAMO',
+      title: 'SAMO | Official Website — Showroom',
       description:
         'Visit the SAMO flagship showroom for private fittings, bespoke leather and fur consultations, and same-day showroom pickup reservations.',
       path: '/showroom',
     },
     '/refund-policy': {
-      title: 'Refund Policy — Official Website | SAMO',
+      title: 'SAMO | Official Website — Refund Policy',
       description:
         'Official SAMO Refund Policy: quality inspection standards, lost-in-transit shipment refund eligibility, and 14-day refund settlement protocol.',
       path: '/refund-policy',
     },
     '/exchange-policy': {
-      title: 'Exchange Policy — Official Website | SAMO',
+      title: 'SAMO | Official Website — Exchange Policy',
       description:
         'Official SAMO Exchange Policy: 7-day exchange window from order receipt, mandatory attached original price tag requirement, and showroom or courier exchange process.',
       path: '/exchange-policy',
     },
     '/shipping-policy': {
-      title: 'Shipping Policy — Official Website | SAMO',
+      title: 'SAMO | Official Website — Shipping Policy',
       description:
         'Official SAMO Shipping & Delivery Policy: 3 to 5 days order processing and delivery across Lebanon, Standard Delivery rates, and 24-hour complimentary SAMO Showroom Pickup reservations.',
       path: '/shipping-policy',
