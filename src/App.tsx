@@ -4564,7 +4564,7 @@ export default function App() {
                 </section>
 
                 {/* Section 3: Full-Bleed Middle Campaign Image Box (Configurable in /admin — Scaled +6% proportionally on desktop lg:) */}
-                <section className="relative w-full h-[74vh] min-h-[520px] max-h-[820px] lg:h-[78.5vh] lg:min-h-[551px] lg:max-h-[869px] bg-zinc-950 overflow-hidden border-y border-zinc-950">
+                <section className="samo-home-kids-banner relative w-full h-[74vh] min-h-[520px] max-h-[820px] lg:h-[78.5vh] lg:min-h-[551px] lg:max-h-[869px] bg-zinc-950 overflow-hidden border-y border-zinc-950">
                   <div className="h-full w-full opacity-95">
                     <ProductImage
                       src={
@@ -4889,7 +4889,7 @@ export default function App() {
                         {/* Full-Width Mid-Category Editorial Image/Video Banner (Managed in /admin) */}
                         <div
                           data-testid="category-infeed-banner"
-                          className="col-span-2 lg:col-span-4 my-2 relative w-full h-[40.5vh] min-h-[276px] sm:h-[56vh] lg:h-[72vh] lg:min-h-[500px] lg:max-h-[760px] bg-zinc-950 overflow-hidden border-y border-zinc-950"
+                          className="samo-category-infeed-banner col-span-2 lg:col-span-4 my-2 relative w-full h-[40.5vh] min-h-[276px] sm:h-[56vh] lg:h-[72vh] lg:min-h-[500px] lg:max-h-[760px] bg-zinc-950 overflow-hidden border-y border-zinc-950"
                         >
                           <div className="h-full w-full opacity-90">
                             <CategoryBannerMedia

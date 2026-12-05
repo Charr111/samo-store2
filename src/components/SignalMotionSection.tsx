@@ -5,6 +5,7 @@ export const SIGNAL_MOTION_IMAGE_URL =
 
 export const SignalMotionSection: React.FC = () => {
   const sectionRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const leftWordRef = useRef<HTMLSpanElement | null>(null);
   const rightWordRef = useRef<HTMLSpanElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -44,7 +45,8 @@ export const SignalMotionSection: React.FC = () => {
       const section = sectionRef.current;
       if (!section) return;
       const rect = section.getBoundingClientRect();
-      const scrollable = Math.max(1, section.offsetHeight - window.innerHeight);
+      const stageHeight = stageRef.current?.offsetHeight || window.innerHeight;
+      const scrollable = Math.max(1, section.offsetHeight - stageHeight);
       const rawP = Math.min(1, Math.max(0, -rect.top / scrollable));
 
       const expandP = Math.min(1, rawP / 0.8);
@@ -117,7 +119,7 @@ export const SignalMotionSection: React.FC = () => {
     return (
       <section
         aria-label="Signal Motion"
-        className="relative w-full h-[78svh] min-h-[500px] max-h-[820px] bg-zinc-950 overflow-hidden"
+        className="samo-signal-motion-reduced relative w-full h-[78svh] min-h-[500px] max-h-[820px] bg-zinc-950 overflow-hidden"
       >
         <img
           src={SIGNAL_MOTION_IMAGE_URL}
@@ -150,9 +152,12 @@ export const SignalMotionSection: React.FC = () => {
     <section
       ref={sectionRef}
       aria-label="Signal Motion"
-      className="relative w-full h-[215svh] bg-white"
+      className="samo-signal-motion-runway relative w-full h-[215svh] bg-white"
     >
-      <div className="sticky top-0 h-[100svh] w-full overflow-hidden bg-white flex items-center justify-center">
+      <div
+        ref={stageRef}
+        className="samo-signal-motion-stage sticky top-0 h-[100svh] w-full overflow-hidden bg-white flex items-center justify-center"
+      >
         {/* Layer 1: Split Words SIGNAL & MOTION */}
         <div className="relative z-10 pointer-events-none select-none flex items-center justify-center gap-3 sm:gap-5 px-4">
           <span

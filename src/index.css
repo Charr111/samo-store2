@@ -256,5 +256,30 @@
   mask-composite: intersect;
 }
 
+@media (max-width: 1023px) {
+  html.samo-ios-iab #samo-home-hero-wrapper > section {
+    height: calc(var(--samo-iab-svh, 1svh) * 100);
+  }
 
+  html.samo-ios-iab .samo-signal-motion-runway {
+    height: calc(var(--samo-iab-svh, 1svh) * 215);
+  }
 
+  html.samo-ios-iab .samo-signal-motion-stage {
+    height: calc(var(--samo-iab-lvh, 1svh) * 100);
+  }
+
+  html.samo-ios-iab .samo-signal-motion-reduced {
+    height: calc(var(--samo-iab-svh, 1svh) * 78);
+  }
+
+  html.samo-ios-iab .samo-home-kids-banner {
+    height: calc(var(--samo-iab-svh, 1svh) * 74);
+  }
+}
+
+@media (max-width: 639px) {
+  html.samo-ios-iab .samo-category-infeed-banner {
+    height: calc(var(--samo-iab-svh, 1svh) * 40.5);
+  }
+}
