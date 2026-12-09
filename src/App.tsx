@@ -1534,12 +1534,28 @@ export default function App() {
     };
   }, []);
 
+  const lastServerEtagRef = useRef<string | null>(null);
+  const lastServerSyncMsRef = useRef<number>(0);
+  const pullServerCatalogRef = useRef<
+    ((opts?: { minIntervalMs?: number }) => Promise<void>) | null
+  >(null);
+  const isAdminRoute = currentRoute === '/admin';
+
   // Cloudflare D1 Catalog Sync (Public GET /api/catalog on storefront; Authenticated GET /api/admin/state on /admin)
   useEffect(() => {
     let active = true;
     let lastServerUpdatedAt = 0;
+    lastServerEtagRef.current = null;
 
-    const pullServerCatalog = async () => {
+    const pullServerCatalog = async (opts?: { minIntervalMs?: number }) => {
+      if (
+        opts?.minIntervalMs &&
+        lastServerSyncMsRef.current > 0 &&
+        Date.now() - lastServerSyncMsRef.current < opts.minIntervalMs
+      ) {
+        return;
+      }
+
       const pullStartMutationSeq = localMutationSequence;
       if (
         pendingLocalMutations > 0 ||
@@ -1549,7 +1565,6 @@ export default function App() {
         return;
       }
 
-      const isAdminRoute = currentRoute === '/admin';
       const hasSignedInUser = Boolean(currentUser);
 
       // On /admin before a user signs in with Google, do not poll public /api/catalog
@@ -1563,17 +1578,32 @@ export default function App() {
       const useAdminStateEndpoint = isAdminRoute && hasSignedInUser;
 
       try {
-        const reqHeaders = useAdminStateEndpoint
-          ? await getAdminAuthHeaders()
-          : undefined;
+        const reqHeaders: Record<string, string> = useAdminStateEndpoint
+          ? { ...(await getAdminAuthHeaders()) }
+          : {};
+        if (lastServerEtagRef.current) {
+          reqHeaders['If-None-Match'] = lastServerEtagRef.current;
+        }
         const res = await fetch(
           useAdminStateEndpoint ? '/api/admin/state' : '/api/catalog',
           {
             cache: 'no-store',
-            ...(reqHeaders ? { headers: reqHeaders } : {}),
+            ...(Object.keys(reqHeaders).length > 0
+              ? { headers: reqHeaders }
+              : {}),
           }
         );
+        if (res.status === 304) {
+          lastServerSyncMsRef.current = Date.now();
+          const etag304 = res.headers.get('ETag');
+          if (etag304) {
+            lastServerEtagRef.current = etag304;
+          }
+          setHasHydratedRemoteCatalog(true);
+          return;
+        }
         if (!res.ok) return;
+        const responseEtag = res.headers.get('ETag');
         const data = await res.json();
         if (
           !active ||
@@ -1585,6 +1615,11 @@ export default function App() {
           (typeof window !== 'undefined' && window.scrollY < 0)
         ) {
           return;
+        }
+
+        lastServerSyncMsRef.current = Date.now();
+        if (responseEtag) {
+          lastServerEtagRef.current = responseEtag;
         }
 
         // Skip redundant full-tree re-renders if server state has not changed
@@ -1831,19 +1866,28 @@ export default function App() {
       } catch {}
     };
 
-    pullServerCatalog();
-    const intervalId = window.setInterval(() => {
-      if (
-        typeof document === 'undefined' ||
-        document.visibilityState === 'visible'
-      ) {
-        pullServerCatalog();
-      }
-    }, 20000);
-    const onFocus = () => pullServerCatalog();
+    pullServerCatalogRef.current = pullServerCatalog;
+    void pullServerCatalog();
+
+    const intervalId =
+      isAdminRoute && Boolean(currentUser)
+        ? window.setInterval(() => {
+            if (
+              typeof document === 'undefined' ||
+              document.visibilityState === 'visible'
+            ) {
+              void pullServerCatalog();
+            }
+          }, 60_000)
+        : null;
+
+    const focusMinIntervalMs = isAdminRoute ? 15_000 : 180_000;
+    const onFocus = () => {
+      void pullServerCatalog({ minIntervalMs: focusMinIntervalMs });
+    };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        pullServerCatalog();
+        void pullServerCatalog({ minIntervalMs: focusMinIntervalMs });
       }
     };
     window.addEventListener('focus', onFocus);
@@ -1851,11 +1895,14 @@ export default function App() {
 
     return () => {
       active = false;
-      window.clearInterval(intervalId);
+      pullServerCatalogRef.current = null;
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+      }
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [currentRoute, currentUser?.email]);
+  }, [isAdminRoute, currentUser?.email]);
 
   const didMountRouteScrollRef = useRef(false);
 
@@ -1975,6 +2022,9 @@ export default function App() {
     win.__samoBagStep = step;
     setCartDrawerInitialStep(step);
     setCartDrawerOpen(true);
+    if (currentRoute !== '/admin') {
+      void pullServerCatalogRef.current?.({ minIntervalMs: 5_000 });
+    }
     if (step === 'checkout' && cartItems.length > 0) {
       const subtotalValue = cartItems.reduce(
         (sum, ci) =>
