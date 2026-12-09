@@ -77,7 +77,8 @@ export function getCorsHeaders(
     Vary: 'Origin',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers':
-      'Content-Type, Authorization, X-Samo-Sheet-Secret',
+      'Content-Type, Authorization, X-Samo-Sheet-Secret, If-None-Match',
+    'Access-Control-Expose-Headers': 'ETag',
     'Cross-Origin-Resource-Policy': 'cross-origin',
     'Cache-Control': 'no-store, no-cache, must-revalidate',
     ...(extraHeaders || {}),

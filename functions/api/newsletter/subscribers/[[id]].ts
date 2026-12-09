@@ -1,5 +1,6 @@
 import { getCorsHeaders, verifyFirebaseAdminRequest } from '../../_auth';
 import {
+  bumpD1CatalogVersion,
   invalidateIsolateCatalogCache,
   readCatalogSnapshot,
   type D1DatabaseBinding,
@@ -155,6 +156,7 @@ export const onRequestDelete = async (context: {
         )
         .bind(targetId, targetId.toLowerCase())
         .run();
+      await bumpD1CatalogVersion(db).catch(() => {});
       invalidateIsolateCatalogCache();
     }
 

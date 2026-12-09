@@ -1,5 +1,6 @@
 import { getCorsHeaders } from '../_auth';
 import {
+  bumpD1CatalogVersion,
   invalidateIsolateCatalogCache,
   type D1DatabaseBinding,
   type Env,
@@ -91,6 +92,7 @@ export const onRequestPost = async (context: {
           newSub.subscribedAt
         )
         .run();
+      await bumpD1CatalogVersion(db).catch(() => {});
       invalidateIsolateCatalogCache();
     }
 

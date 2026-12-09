@@ -48,6 +48,8 @@ export interface Env {
 const ISOLATE_CACHE_TTL_MS = 30_000;
 let isolateCatalogCache: Record<string, unknown> | null = null;
 let isolatePublicCatalogJson: string | null = null;
+let isolateCatalogVersion: string | null = null;
+let isolatePublicVersion: string | null = null;
 let isolateCacheTimestamp = 0;
 let garmentCodeColumnMigrated = false;
 let hiddenFromStoreColumnMigrated = false;
@@ -60,7 +62,111 @@ let unusedSecondaryIndexesDropped = false;
 export function invalidateIsolateCatalogCache(): void {
   isolateCatalogCache = null;
   isolatePublicCatalogJson = null;
+  isolateCatalogVersion = null;
+  isolatePublicVersion = null;
   isolateCacheTimestamp = 0;
+}
+
+export function matchesIfNoneMatch(
+  request: Request | undefined,
+  etag: string
+): boolean {
+  const raw = request?.headers?.get('If-None-Match');
+  if (!raw || !etag) return false;
+  const cleanTarget = etag.replace(/^W\//i, '').trim();
+  const tokens = raw.split(',');
+  for (const token of tokens) {
+    const t = token.replace(/^W\//i, '').trim();
+    if (t === '*' || t === cleanTarget) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function readD1CatalogVersion(
+  db: D1DatabaseBinding
+): Promise<string | null> {
+  try {
+    const row = await db
+      .prepare(
+        "SELECT value FROM settings WHERE key = 'catalog_version' LIMIT 1;"
+      )
+      .first<{ value?: string }>();
+    if (row && typeof row.value === 'string' && row.value.trim()) {
+      return row.value.trim();
+    }
+    const seeded = String(Date.now());
+    const nowMs = Date.now();
+    await db
+      .prepare(
+        "INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('catalog_version', ?, ?);"
+      )
+      .bind(seeded, nowMs)
+      .run();
+    const confirmRow = await db
+      .prepare(
+        "SELECT value FROM settings WHERE key = 'catalog_version' LIMIT 1;"
+      )
+      .first<{ value?: string }>();
+    if (
+      confirmRow &&
+      typeof confirmRow.value === 'string' &&
+      confirmRow.value.trim()
+    ) {
+      return confirmRow.value.trim();
+    }
+    return seeded;
+  } catch {
+    return null;
+  }
+}
+
+export async function bumpD1CatalogVersion(
+  db: D1DatabaseBinding,
+  nowMs = Date.now()
+): Promise<string> {
+  const ver = String(nowMs);
+  await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at)
+       VALUES ('catalog_version', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET
+         value=excluded.value,
+         updated_at=excluded.updated_at;`
+    )
+    .bind(ver, nowMs)
+    .run();
+  invalidateIsolateCatalogCache();
+  return ver;
+}
+
+export async function readAdminEmailsFromD1(
+  db: D1DatabaseBinding
+): Promise<Array<{ email?: string }>> {
+  try {
+    const res = await db
+      .prepare('SELECT email FROM admins;')
+      .all<{ email?: string }>();
+    return Array.isArray(res.results) ? res.results : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getIsolateAdminStateIfVersionMatches(
+  version: string
+): Record<string, unknown> | null {
+  if (
+    version &&
+    isolateCatalogCache &&
+    isolateCatalogVersion === version &&
+    Array.isArray(isolateCatalogCache.products) &&
+    isolateCatalogCache.products.length > 0
+  ) {
+    return isolateCatalogCache;
+  }
+  return null;
 }
 
 function safeJsonParse<T = unknown>(str: unknown, fallback: T): T {
@@ -550,6 +656,149 @@ async function readFromD1(
   }
 }
 
+async function readPublicFromD1(
+  db: D1DatabaseBinding
+): Promise<Record<string, unknown> | null> {
+  try {
+    const [prodsRes, catsRes, settingsRes] = await Promise.all([
+      db.prepare('SELECT * FROM products ORDER BY name ASC;').all<any>(),
+      db
+        .prepare('SELECT * FROM categories ORDER BY display_order ASC;')
+        .all<any>(),
+      db.prepare('SELECT key, value, updated_at FROM settings;').all<any>(),
+    ]);
+
+    const products = (prodsRes.results || []).map((p: any) => {
+      const parsedSetPieces = safeJsonParse(p.full_set_pieces, []);
+      const unpackedMeta = deserializeProductD1Meta(p);
+      return {
+        id: p.id,
+        name: p.name,
+        garmentCode: p.garment_code ?? undefined,
+        department: p.department,
+        category: p.category,
+        price: Number(p.price) || 0,
+        originalPrice: p.original_price ?? undefined,
+        discountPercent: p.discount_percent ?? undefined,
+        discountBadge: p.discount_badge ?? undefined,
+        discountType: unpackedMeta.discountType,
+        discountValue: unpackedMeta.discountValue,
+        style: p.style || 'Classic Luxury',
+        customStyle: p.custom_style ?? undefined,
+        materials: safeJsonParse(p.materials, []),
+        sizes: safeJsonParse(p.sizes, []),
+        sizeQuantities: safeJsonParse(p.size_quantities, {}),
+        imageUrl: p.image_url || '',
+        galleryUrls: safeJsonParse(p.gallery_urls, []),
+        hasColors: Boolean(p.has_colors),
+        colorVariants: safeJsonParse(p.color_variants, []),
+        isFullSet: Boolean(p.is_full_set),
+        setItems: parsedSetPieces,
+        fullSetPieces: parsedSetPieces,
+        inStock: Boolean(p.in_stock),
+        hiddenFromStore: Boolean(p.hidden_from_store),
+        preorderEnabled: Boolean(p.preorder_enabled),
+        description: p.description || '',
+        details: safeJsonParse(p.details, []),
+        isNewArrival: unpackedMeta.isNewArrival,
+        featured: unpackedMeta.featured,
+        ...(unpackedMeta.showInHomeNewArrivals !== undefined
+          ? { showInHomeNewArrivals: unpackedMeta.showInHomeNewArrivals }
+          : {}),
+        ...(unpackedMeta.homeNewArrivalsOrder !== undefined
+          ? { homeNewArrivalsOrder: unpackedMeta.homeNewArrivalsOrder }
+          : {}),
+        ...(unpackedMeta.isHomeCategoryCover !== undefined
+          ? { isHomeCategoryCover: unpackedMeta.isHomeCategoryCover }
+          : {}),
+        ...(unpackedMeta.showInHomeBags !== undefined
+          ? { showInHomeBags: unpackedMeta.showInHomeBags }
+          : {}),
+        ...(unpackedMeta.homeBagsOrder !== undefined
+          ? { homeBagsOrder: unpackedMeta.homeBagsOrder }
+          : {}),
+        sizeType: p.size_type || 'letter',
+        createdAt: p.created_at || new Date().toISOString(),
+        updatedAt: p.updated_at || new Date().toISOString(),
+      };
+    });
+
+    const categories = (catsRes.results || []).map((c: any) => ({
+      id: c.id,
+      name: c.name,
+      ...(typeof c.slug === 'string' && c.slug.trim()
+        ? { slug: c.slug.trim() }
+        : {}),
+      ...(typeof c.description === 'string' && c.description.trim()
+        ? { description: c.description }
+        : {}),
+      department: c.department,
+      sortOrder:
+        typeof c.display_order === 'number' && Number.isFinite(c.display_order)
+          ? c.display_order
+          : undefined,
+      displayOrder: c.display_order ?? 0,
+      active: !Boolean(c.hidden_from_nav),
+      hiddenFromNav: Boolean(c.hidden_from_nav),
+      sizeGuides: c.size_guides
+        ? safeJsonParse(c.size_guides, undefined)
+        : undefined,
+      createdAt: c.created_at || new Date().toISOString(),
+    }));
+
+    const settingsMap: Record<string, any> = {};
+    let maxUpdatedAt = 0;
+    for (const row of settingsRes.results || []) {
+      try {
+        settingsMap[row.key] = JSON.parse(row.value);
+      } catch {
+        settingsMap[row.key] = row.value;
+      }
+      if (Number(row.updated_at) > maxUpdatedAt) {
+        maxUpdatedAt = Number(row.updated_at);
+      }
+    }
+
+    return {
+      updatedAt: maxUpdatedAt || Date.now(),
+      products,
+      categories,
+      siteBanners: settingsMap.siteBanners || undefined,
+      autoAcceptOrders:
+        typeof settingsMap.autoAcceptOrders === 'boolean'
+          ? settingsMap.autoAcceptOrders
+          : true,
+      showLowStockCount:
+        typeof settingsMap.showLowStockCount === 'boolean'
+          ? settingsMap.showLowStockCount
+          : false,
+      shrinkUploadsEnabled:
+        typeof settingsMap.shrinkUploadsEnabled === 'boolean'
+          ? settingsMap.shrinkUploadsEnabled
+          : true,
+      codEnabled:
+        typeof settingsMap.codEnabled === 'boolean'
+          ? settingsMap.codEnabled
+          : false,
+      newsletterPopupConfig: settingsMap.newsletterPopupConfig || undefined,
+      seoConfig: settingsMap.seoConfig || undefined,
+      sizeGuideConfig: settingsMap.sizeGuideConfig || undefined,
+      customMaterials: Array.isArray(settingsMap.customMaterials)
+        ? settingsMap.customMaterials
+        : undefined,
+      deletedMaterials: Array.isArray(settingsMap.deletedMaterials)
+        ? settingsMap.deletedMaterials
+        : [],
+      customColors: settingsMap.customColors || undefined,
+      deletedProductIds: settingsMap.deletedProductIds || [],
+      deletedCategoryIds: settingsMap.deletedCategoryIds || [],
+    };
+  } catch (err) {
+    console.error('Error querying public Cloudflare D1 in Pages:', err);
+    return null;
+  }
+}
+
 function buildProductPersistSignature(p: any): string {
   const setPiecesPayload = Array.isArray(p?.setItems)
     ? p.setItems
@@ -639,7 +888,7 @@ async function writeToD1(
   mergedDeletedProducts: string[],
   mergedDeletedCategories: string[],
   mergedDeletedOrders: string[]
-): Promise<void> {
+): Promise<string | null> {
   if (!unusedSecondaryIndexesDropped) {
     unusedSecondaryIndexesDropped = true;
     try {
@@ -1335,8 +1584,22 @@ async function writeToD1(
   }
 
   if (statements.length > 0) {
+    const nextVersion = String(nowMs);
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO settings (key, value, updated_at)
+           VALUES ('catalog_version', ?, ?)
+           ON CONFLICT(key) DO UPDATE SET
+             value=excluded.value,
+             updated_at=excluded.updated_at;`
+        )
+        .bind(nextVersion, nowMs)
+    );
     await db.batch(statements);
+    return nextVersion;
   }
+  return null;
 }
 
 export const onRequestOptions = async (context: {
@@ -1474,21 +1737,34 @@ export const onRequestGet = async (context: {
 }): Promise<Response> => {
   const corsHeaders = getCorsHeaders(context.request);
   try {
-    const now = Date.now();
-    if (
-      isolatePublicCatalogJson &&
-      now - isolateCacheTimestamp < ISOLATE_CACHE_TTL_MS
-    ) {
-      return new Response(isolatePublicCatalogJson, {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
     const d1Binding = context.env.DB || context.env.SAMO_D1;
     if (d1Binding) {
-      const d1State = await readFromD1(d1Binding);
-      if (!d1State) {
+      const version = await readD1CatalogVersion(d1Binding);
+      if (version) {
+        const etag = `"${version}"`;
+        if (matchesIfNoneMatch(context.request, etag)) {
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ...corsHeaders,
+              ETag: etag,
+            },
+          });
+        }
+        if (isolatePublicCatalogJson && isolatePublicVersion === version) {
+          return new Response(isolatePublicCatalogJson, {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              'Content-Type': 'application/json',
+              ETag: etag,
+            },
+          });
+        }
+      }
+
+      const publicD1State = await readPublicFromD1(d1Binding);
+      if (!publicD1State) {
         return new Response(
           JSON.stringify({
             error: 'Database temporarily unavailable. Please try again.',
@@ -1499,17 +1775,48 @@ export const onRequestGet = async (context: {
           }
         );
       }
-      if (Array.isArray(d1State.products) && d1State.products.length > 0) {
-        isolateCatalogCache = d1State;
-        const publicJson = JSON.stringify(serializePublicCatalogState(d1State));
+
+      const publicPayload = serializePublicCatalogState(publicD1State);
+      const publicJson = JSON.stringify(publicPayload);
+      const effectiveVersion =
+        version || String(publicD1State.updatedAt || Date.now());
+      const etag = `"${effectiveVersion}"`;
+
+      if (
+        Array.isArray(publicD1State.products) &&
+        publicD1State.products.length > 0
+      ) {
         isolatePublicCatalogJson = publicJson;
+        isolatePublicVersion = effectiveVersion;
         isolateCacheTimestamp = Date.now();
-        return new Response(publicJson, {
-          status: 200,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+
+      if (matchesIfNoneMatch(context.request, etag)) {
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ...corsHeaders,
+            ETag: etag,
+          },
         });
       }
-      return new Response(JSON.stringify(serializePublicCatalogState(d1State)), {
+
+      return new Response(publicJson, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json',
+          ETag: etag,
+        },
+      });
+    }
+
+    const now = Date.now();
+    if (
+      isolatePublicCatalogJson &&
+      now - isolateCacheTimestamp < ISOLATE_CACHE_TTL_MS
+    ) {
+      return new Response(isolatePublicCatalogJson, {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -1547,16 +1854,22 @@ export async function readCatalogSnapshot(
     return isolateCatalogCache;
   }
   if (d1Binding) {
-    const fromD1 = await readFromD1(d1Binding);
+    const [fromD1, ver] = await Promise.all([
+      readFromD1(d1Binding),
+      readD1CatalogVersion(d1Binding),
+    ]);
     if (!fromD1 && options?.throwOnError) {
       throw new Error('Failed to read catalog state from Cloudflare D1.');
     }
     if (fromD1) {
       if (Array.isArray(fromD1.products) && fromD1.products.length > 0) {
+        const resolvedVer = ver || String(fromD1.updatedAt || Date.now());
         isolateCatalogCache = fromD1;
+        isolateCatalogVersion = resolvedVer;
         isolatePublicCatalogJson = JSON.stringify(
           serializePublicCatalogState(fromD1)
         );
+        isolatePublicVersion = resolvedVer;
         isolateCacheTimestamp = Date.now();
       }
       return fromD1;
@@ -1698,8 +2011,9 @@ export async function applyCatalogPatch(
   }
 
   // Write to Cloudflare D1 SQL if D1 binding is configured (Strict Delta-Only; never writes state/catalog.json to public R2)
+  let writtenVersion: string | null = null;
   if (d1Binding) {
-    await writeToD1(
+    writtenVersion = await writeToD1(
       d1Binding,
       current,
       effectivePatch,
@@ -1708,6 +2022,8 @@ export async function applyCatalogPatch(
       mergedDeletedOrders
     );
   }
+
+  const nextUpdatedAt = writtenVersion ? Number(writtenVersion) || Date.now() : Date.now();
 
   const nextState: Record<string, unknown> = {
     ...current,
@@ -1770,13 +2086,17 @@ export async function applyCatalogPatch(
     deletedProductIds: mergedDeletedProducts,
     deletedCategoryIds: mergedDeletedCategories,
     deletedOrderIds: mergedDeletedOrders,
-    updatedAt: Date.now(),
+    updatedAt: nextUpdatedAt,
   };
 
+  const resolvedVersion =
+    writtenVersion || isolateCatalogVersion || String(nextUpdatedAt);
   isolateCatalogCache = nextState;
+  isolateCatalogVersion = resolvedVersion;
   isolatePublicCatalogJson = JSON.stringify(
     serializePublicCatalogState(nextState)
   );
+  isolatePublicVersion = resolvedVersion;
   isolateCacheTimestamp = Date.now();
 
   return nextState;

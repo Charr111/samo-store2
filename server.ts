@@ -500,10 +500,31 @@ async function startServer() {
     res.set(getCorsHeaders(req.headers.origin as string)).status(204).end();
   });
 
+  const expressMatchesIfNoneMatch = (
+    rawHeader: string | string[] | undefined,
+    etag: string
+  ): boolean => {
+    const raw = Array.isArray(rawHeader) ? rawHeader.join(',') : rawHeader;
+    if (!raw || !etag) return false;
+    const cleanTarget = etag.replace(/^W\//i, '').trim();
+    return raw
+      .split(',')
+      .some((tok) => {
+        const t = tok.replace(/^W\//i, '').trim();
+        return t === '*' || t === cleanTarget;
+      });
+  };
+
   app.get('/api/catalog', async (req, res) => {
     res.set(getCorsHeaders(req.headers.origin as string));
     try {
       const state = await readCatalogState({ throwOnD1Error: hasD1Config() });
+      const etag = `"${state.updatedAt || 0}"`;
+      res.set('ETag', etag);
+      if (expressMatchesIfNoneMatch(req.headers['if-none-match'], etag)) {
+        res.status(304).end();
+        return;
+      }
       res.json(
         serializePublicCatalogState(
           state as unknown as Record<string, unknown>
@@ -535,6 +556,12 @@ async function startServer() {
         return;
       }
       const state = await readCatalogState({ throwOnD1Error: hasD1Config() });
+      const etag = `"${state.updatedAt || 0}"`;
+      res.set('ETag', etag);
+      if (expressMatchesIfNoneMatch(req.headers['if-none-match'], etag)) {
+        res.status(304).end();
+        return;
+      }
       res.json(
         sanitizeCatalogStateForClient(
           state as unknown as Record<string, unknown>
