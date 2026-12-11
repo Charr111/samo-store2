@@ -22,7 +22,6 @@ import {
   PREBUILT_MATERIALS,
   resolveProductQuantity,
   sumSizeQuantities,
-  SUPER_ADMIN_EMAILS,
   syncFullSetsWithCatalog,
   syncProductFromColorVariants,
 } from './catalogLogic';
@@ -61,18 +60,18 @@ test('mergeMaterialsList and mergeColorsList combine 5 prebuilt colors and custo
   assert.equal(merged.includes('Shearling'), true);
 });
 
-test('isAuthorizedAdminEmail grants access to super admins and dynamically added admins', () => {
-  assert.equal(isAuthorizedAdminEmail(SUPER_ADMIN_EMAILS[0], []), true);
-  assert.equal(isAuthorizedAdminEmail(SUPER_ADMIN_EMAILS[0].toUpperCase(), []), true);
-  assert.equal(isAuthorizedAdminEmail(SUPER_ADMIN_EMAILS[1], []), true);
-  assert.equal(isAuthorizedAdminEmail(SUPER_ADMIN_EMAILS[1].toUpperCase(), []), true);
-  assert.equal(isAuthorizedAdminEmail(SUPER_ADMIN_EMAILS[2], []), true);
-  assert.equal(isAuthorizedAdminEmail(SUPER_ADMIN_EMAILS[2].toUpperCase(), []), true);
-  assert.equal(isAuthorizedAdminEmail('stranger@gmail.com', []), false);
-  assert.equal(
-    isAuthorizedAdminEmail('partner@gmail.com', [{ email: 'partner@gmail.com' }]),
-    true
-  );
+test('isAuthorizedAdminEmail checks only the server-provided admin list case-insensitively and never grants hardcoded access', () => {
+  const serverAdmins = [
+    { email: 'owner@samoweave.com' },
+    { email: 'partner@gmail.com' },
+  ];
+  assert.equal(isAuthorizedAdminEmail('owner@samoweave.com', []), false);
+  assert.equal(isAuthorizedAdminEmail('', serverAdmins), false);
+  assert.equal(isAuthorizedAdminEmail(null, serverAdmins), false);
+  assert.equal(isAuthorizedAdminEmail('stranger@gmail.com', serverAdmins), false);
+  assert.equal(isAuthorizedAdminEmail('owner@samoweave.com', serverAdmins), true);
+  assert.equal(isAuthorizedAdminEmail('OWNER@SAMOWEAVE.COM', serverAdmins), true);
+  assert.equal(isAuthorizedAdminEmail('  Partner@Gmail.com ', serverAdmins), true);
 });
 
 test('calculateOrderTotals computes subtotal, promo code discount, delivery fee ($80 threshold / $6 fee or SAMO Showroom Pickup), and total price accurately', () => {
@@ -2631,9 +2630,13 @@ test('Homepage merchandising defaults pre-populate existing items, enforce 1-per
 import {
   isAllowedCorsOrigin,
   isEmailInAdminAllowlist,
+  mergeAuthoritativeAdmins,
   validateAndBuildR2UploadObjectKey,
 } from '../../functions/api/_auth';
-import { serializePublicCatalogState } from '../../functions/api/catalog';
+import {
+  sanitizeCatalogStateForClient,
+  serializePublicCatalogState,
+} from '../../functions/api/catalog';
 import { executePromoValidation } from '../../functions/api/promo/validate';
 import { executeCreateOrder } from '../../functions/api/orders';
 import { executeCreatePreorder } from '../../functions/api/preorders';
@@ -2733,6 +2736,55 @@ test('serializePublicCatalogState strips all PII, orders, preorders, subscribers
   assert.deepEqual(publicPayload.hiddenProductIds, ['hid-1']);
   assert.deepEqual(publicPayload.deletedCategoryIds, []);
   assert.deepEqual(publicPayload.inactiveCategoryIds, ['cat-inactive']);
+});
+
+test('mergeAuthoritativeAdmins and sanitizeCatalogStateForClient always include protected owners, keep valid D1 admins, strip revoked admins, and keep public catalog free of admins', () => {
+  const ownersOnly = mergeAuthoritativeAdmins([]);
+  assert.equal(ownersOnly.length, 3);
+  assert.deepEqual(
+    ownersOnly.map((a) => a.email),
+    ['apolokor@gmail.com', 'joeykorab88@gmail.com', 'samobougharios@gmail.com']
+  );
+  for (const owner of ownersOnly) {
+    assert.equal(owner.role, 'superadmin');
+    assert.equal(owner.isProtectedOwner, true);
+  }
+
+  const mergedWithDynamic = mergeAuthoritativeAdmins([
+    { email: 'STAFF@samoweave.com', addedBy: 'apolokor@gmail.com' },
+    { email: 'charbelkorab11123@gmail.com', addedBy: 'legacy' },
+  ]);
+  assert.equal(mergedWithDynamic.length, 4);
+  const staff = mergedWithDynamic.find((a) => a.email === 'staff@samoweave.com');
+  assert.ok(staff);
+  assert.equal(staff.isProtectedOwner, false);
+  assert.equal(staff.role, 'admin');
+  assert.equal(
+    mergedWithDynamic.some((a) => a.email === 'charbelkorab11123@gmail.com'),
+    false
+  );
+
+  // sanitizeCatalogStateForClient must include all 3 protected owners even when siteBanners is absent
+  const sanitizedNoBanners = sanitizeCatalogStateForClient({
+    admins: [],
+  }) as Record<string, unknown>;
+  const sanitizedAdmins = sanitizedNoBanners.admins as Array<{
+    email: string;
+    isProtectedOwner?: boolean;
+  }>;
+  assert.equal(Array.isArray(sanitizedAdmins), true);
+  assert.equal(sanitizedAdmins.length, 3);
+  assert.equal(
+    sanitizedAdmins.every((a) => a.isProtectedOwner === true),
+    true
+  );
+
+  // Public serializer must still omit admins completely
+  const pubState = serializePublicCatalogState(sanitizedNoBanners) as Record<
+    string,
+    unknown
+  >;
+  assert.equal('admins' in pubState, false);
 });
 
 test('isEmailInAdminAllowlist, isAllowedCorsOrigin, and validateAndBuildR2UploadObjectKey enforce strict security policies', () => {

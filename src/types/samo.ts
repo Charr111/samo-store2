@@ -225,6 +225,8 @@ export interface AdminRecord {
   email: string;
   addedBy: string;
   createdAt: string;
+  role?: string;
+  isProtectedOwner?: boolean;
 }
 
 export interface CategoryBannerConfig {

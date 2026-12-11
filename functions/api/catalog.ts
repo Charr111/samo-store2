@@ -1,5 +1,7 @@
 import {
   getCorsHeaders,
+  mergeAuthoritativeAdmins,
+  SUPER_ADMIN_EMAILS,
   verifyFirebaseAdminRequest,
 } from './_auth';
 
@@ -1394,7 +1396,11 @@ async function writeToD1(
         typeof oldAdm?.email === 'string'
           ? oldAdm.email.trim().toLowerCase()
           : '';
-      if (oldEmail && !incomingAdminEmails.has(oldEmail)) {
+      if (
+        oldEmail &&
+        !incomingAdminEmails.has(oldEmail) &&
+        !SUPER_ADMIN_EMAILS.includes(oldEmail)
+      ) {
         statements.push(
           db.prepare('DELETE FROM admins WHERE LOWER(email) = ?;').bind(oldEmail)
         );
@@ -1615,14 +1621,26 @@ export function sanitizeCatalogStateForClient(
   state: Record<string, unknown>
 ): Record<string, unknown> {
   if (!state || typeof state !== 'object') return state;
+  const mergedAdmins = mergeAuthoritativeAdmins(state.admins);
   const rawBanners = state.siteBanners;
-  if (!rawBanners || typeof rawBanners !== 'object') return state;
+  if (!rawBanners || typeof rawBanners !== 'object') {
+    return {
+      ...state,
+      admins: mergedAdmins,
+    };
+  }
   const bannersObj = rawBanners as Record<string, unknown>;
   const rawSheets = bannersObj.googleSheetsSync;
-  if (!rawSheets || typeof rawSheets !== 'object') return state;
+  if (!rawSheets || typeof rawSheets !== 'object') {
+    return {
+      ...state,
+      admins: mergedAdmins,
+    };
+  }
   const sheetsObj = rawSheets as Record<string, unknown>;
   return {
     ...state,
+    admins: mergedAdmins,
     siteBanners: {
       ...bannersObj,
       googleSheetsSync: {

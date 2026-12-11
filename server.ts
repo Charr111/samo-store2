@@ -21,6 +21,7 @@ import {
 } from './server/d1.ts';
 import {
   getCorsHeaders,
+  mergeAuthoritativeAdmins,
   validateAndBuildR2UploadObjectKey,
   verifyFirebaseAdminRequest,
 } from './functions/api/_auth.ts';
@@ -39,7 +40,6 @@ import {
 import { buildSitemapXml } from './functions/sitemap.xml.ts';
 import { buildGoogleMerchantFeedXml } from './functions/merchant-feed.xml.ts';
 import {
-  INITIAL_ADMINS,
   INITIAL_CATEGORIES,
   INITIAL_ORDERS,
   INITIAL_PREORDERS,
@@ -133,7 +133,7 @@ function buildDefaultSeedState(): PersistedCatalogState {
     promoCodes: INITIAL_PROMO_CODES,
     orders: INITIAL_ORDERS,
     preorders: INITIAL_PREORDERS,
-    admins: INITIAL_ADMINS,
+    admins: mergeAuthoritativeAdmins([]),
     newsletterSubscribers: [],
     deletedProductIds: [],
     deletedCategoryIds: [],

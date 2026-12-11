@@ -36,7 +36,6 @@ import {
   StyleType,
 } from './types/samo';
 import {
-  INITIAL_ADMINS,
   INITIAL_CATEGORIES,
   INITIAL_ORDERS,
   INITIAL_PREORDERS,
@@ -66,7 +65,6 @@ import {
   getHomeWomenCategoryTiles,
   getSizeQuantity,
   hasNewsletterSubscribedCookie,
-  isAuthorizedAdminEmail,
   mergeNewsletterPopupConfig,
   mergeSiteBannersConfig,
   moveCategoryInDepartment,
@@ -141,7 +139,6 @@ const STORAGE_KEYS = {
   orders: 'samo_orders_v2',
   deletedOrders: 'samo_deleted_orders_v1',
   preorders: 'samo_preorders_v2',
-  admins: 'samo_admins_v2',
   cart: 'samo_cart_v1',
   siteBanners: 'samo_site_banners_v2',
   autoAcceptOrders: 'samo_auto_accept_orders_v2',
@@ -227,13 +224,10 @@ function pushGtmEcommerceEvent(
 
 function sanitizeAuthorizedAdmins(list: AdminRecord[]): AdminRecord[] {
   const byEmail = new Map<string, AdminRecord>();
-  for (const adm of [
-    ...INITIAL_ADMINS,
-    ...(Array.isArray(list) ? list : []),
-  ]) {
+  for (const adm of Array.isArray(list) ? list : []) {
     if (!adm || typeof adm.email !== 'string') continue;
     const clean = adm.email.trim().toLowerCase();
-    if (!clean || clean === 'charbelkorab11123@gmail.com') continue;
+    if (!clean) continue;
     byEmail.set(clean, {
       ...adm,
       id: clean,
@@ -687,10 +681,13 @@ export default function App() {
   const [admins, setAdmins] = useState<AdminRecord[]>(() => {
     try {
       localStorage.removeItem('samo_admins_v1');
+      localStorage.removeItem('samo_admins_v2');
     } catch {}
-    const stored = loadStored(STORAGE_KEYS.admins, INITIAL_ADMINS);
-    return sanitizeAuthorizedAdmins(stored);
+    return [];
   });
+  const [adminAuthStatus, setAdminAuthStatus] = useState<
+    'idle' | 'checking' | 'authorized' | 'denied' | 'error'
+  >('idle');
   const [autoAcceptOrders, setAutoAcceptOrders] = useState<boolean>(() =>
     loadStored<boolean>(STORAGE_KEYS.autoAcceptOrders, true)
   );
@@ -917,12 +914,6 @@ export default function App() {
       localStorage.setItem(STORAGE_KEYS.preorders, JSON.stringify(preorders));
     } catch {}
   }, [preorders]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.admins, JSON.stringify(admins));
-    } catch {}
-  }, [admins]);
 
   useEffect(() => {
     try {
@@ -1507,6 +1498,14 @@ export default function App() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
+      if (!user) {
+        setAdmins([]);
+        setAdminAuthStatus('idle');
+      } else {
+        setAdminAuthStatus((prev) =>
+          prev === 'authorized' ? prev : 'checking'
+        );
+      }
     });
     return () => unsub();
   }, []);
@@ -1545,10 +1544,27 @@ export default function App() {
   useEffect(() => {
     let active = true;
     let lastServerUpdatedAt = 0;
+    let hasAuthorizedInEffect = false;
     lastServerEtagRef.current = null;
 
     const pullServerCatalog = async (opts?: { minIntervalMs?: number }) => {
+      const hasSignedInUser = Boolean(currentUser);
+
+      // On /admin before a user signs in with Google, do not poll public /api/catalog
+      // so public hidden-product filtering never overwrites admin state.
+      if (isAdminRoute && !hasSignedInUser) {
+        setAdminAuthStatus('idle');
+        return;
+      }
+
+      // Whenever a user is signed in on /admin, attempt GET /api/admin/state with their Bearer token
+      // so the server checks protected owners + D1 admins authoritatively and returns data.admins.
+      const useAdminStateEndpoint = isAdminRoute && hasSignedInUser;
+      const isInitialAdminAuthCheck =
+        useAdminStateEndpoint && !hasAuthorizedInEffect;
+
       if (
+        !isInitialAdminAuthCheck &&
         opts?.minIntervalMs &&
         lastServerSyncMsRef.current > 0 &&
         Date.now() - lastServerSyncMsRef.current < opts.minIntervalMs
@@ -1558,24 +1574,17 @@ export default function App() {
 
       const pullStartMutationSeq = localMutationSequence;
       if (
-        pendingLocalMutations > 0 ||
-        Date.now() - lastLocalMutationMs < 6000 ||
-        (typeof window !== 'undefined' && window.scrollY < 0)
+        !isInitialAdminAuthCheck &&
+        (pendingLocalMutations > 0 ||
+          Date.now() - lastLocalMutationMs < 6000 ||
+          (typeof window !== 'undefined' && window.scrollY < 0))
       ) {
         return;
       }
 
-      const hasSignedInUser = Boolean(currentUser);
-
-      // On /admin before a user signs in with Google, do not poll public /api/catalog
-      // so public hidden-product filtering never overwrites admin state.
-      if (isAdminRoute && !hasSignedInUser) {
-        return;
+      if (isInitialAdminAuthCheck) {
+        setAdminAuthStatus('checking');
       }
-
-      // Whenever a user is signed in on /admin, attempt GET /api/admin/state with their Bearer token
-      // so the server checks SUPER_ADMIN_EMAILS + D1 admins authoritatively and returns data.admins.
-      const useAdminStateEndpoint = isAdminRoute && hasSignedInUser;
 
       try {
         const reqHeaders: Record<string, string> = useAdminStateEndpoint
@@ -1599,20 +1608,47 @@ export default function App() {
           if (etag304) {
             lastServerEtagRef.current = etag304;
           }
+          if (useAdminStateEndpoint) {
+            hasAuthorizedInEffect = true;
+            setAdminAuthStatus('authorized');
+          }
           setHasHydratedRemoteCatalog(true);
           return;
         }
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (active && useAdminStateEndpoint) {
+            if (
+              res.status === 403 ||
+              (res.status === 401 && Boolean(reqHeaders.Authorization))
+            ) {
+              hasAuthorizedInEffect = false;
+              setAdmins([]);
+              setAdminAuthStatus('denied');
+            } else if (!hasAuthorizedInEffect) {
+              setAdminAuthStatus('error');
+            }
+          }
+          return;
+        }
         const responseEtag = res.headers.get('ETag');
         const data = await res.json();
+        if (!active || !data || typeof data !== 'object') {
+          return;
+        }
+        if (useAdminStateEndpoint) {
+          hasAuthorizedInEffect = true;
+          setAdminAuthStatus('authorized');
+          if (Array.isArray(data.admins) && data.admins.length > 0) {
+            setAdmins(sanitizeAuthorizedAdmins(data.admins as AdminRecord[]));
+          }
+        }
         if (
-          !active ||
-          !data ||
-          typeof data !== 'object' ||
           localMutationSequence !== pullStartMutationSeq ||
           pendingLocalMutations > 0 ||
           Date.now() - lastLocalMutationMs < 6000 ||
-          (typeof window !== 'undefined' && window.scrollY < 0)
+          (!useAdminStateEndpoint &&
+            typeof window !== 'undefined' &&
+            window.scrollY < 0)
         ) {
           return;
         }
@@ -1863,7 +1899,11 @@ export default function App() {
           }));
         }
         setHasHydratedRemoteCatalog(true);
-      } catch {}
+      } catch {
+        if (active && useAdminStateEndpoint && !hasAuthorizedInEffect) {
+          setAdminAuthStatus('error');
+        }
+      }
     };
 
     pullServerCatalogRef.current = pullServerCatalog;
@@ -3375,6 +3415,10 @@ export default function App() {
 
   const handleRemoveAdminByEmail = async (email: string) => {
     const cleanEmail = email.trim().toLowerCase();
+    const target = admins.find((a) => a.email.toLowerCase() === cleanEmail);
+    if (target?.isProtectedOwner === true || target?.role === 'superadmin') {
+      return;
+    }
     const next = admins.filter((a) => a.email.toLowerCase() !== cleanEmail);
     setAdmins(next);
     await pushServerCatalogPatch({ admins: next });
@@ -3979,8 +4023,10 @@ export default function App() {
         )}
         <AdminDashboard
           currentUser={currentUser}
+          adminAuthStatus={adminAuthStatus}
           onGoogleSignIn={async () => {
             await signInWithPopup(auth, googleProvider);
+            void pullServerCatalogRef.current?.();
           }}
           onSignOut={async () => {
             await firebaseSignOut(auth);

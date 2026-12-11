@@ -6,7 +6,6 @@ import {
   ProductItem,
   PromoCodeItem,
 } from "../types/samo";
-import { SUPER_ADMIN_EMAILS } from "../utils/catalogLogic";
 
 export const LEGACY_REMOVED_PRODUCT_IDS: readonly string[] = [
   "samo-w-jacket-01",
@@ -3248,9 +3247,4 @@ export const INITIAL_ORDERS: OrderItem[] = [];
 
 export const INITIAL_PREORDERS: PreorderItem[] = [];
 
-export const INITIAL_ADMINS: AdminRecord[] = SUPER_ADMIN_EMAILS.map((email) => ({
-  id: email,
-  email,
-  addedBy: "System Bootstrap (Owner)",
-  createdAt: "2026-10-20T00:00:00.000Z",
-}));
+export const INITIAL_ADMINS: AdminRecord[] = [];

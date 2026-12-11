@@ -98,7 +98,6 @@ import {
   resolvePieceGarmentCode,
   resolveProductGarmentCode,
   sumSizeQuantities,
-  SUPER_ADMIN_EMAILS,
   syncProductFromColorVariants,
   YEARS_SIZES,
 } from '../utils/catalogLogic';
@@ -454,6 +453,7 @@ type AdminSectionTab =
 
 interface AdminDashboardProps {
   currentUser: User | null;
+  adminAuthStatus?: 'idle' | 'checking' | 'authorized' | 'denied' | 'error';
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onNavigateHome: (route: RoutePath) => void;
@@ -560,6 +560,7 @@ interface AdminDashboardProps {
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   currentUser,
+  adminAuthStatus = 'idle',
   onGoogleSignIn,
   onSignOut,
   onNavigateHome,
@@ -1071,7 +1072,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const deptCategories = getCategoriesByDepartment(categories, itemDept);
 
   const isEmailAuthorized = isAuthorizedAdminEmail(currentUser?.email, admins);
-  const isAuthorized = isEmailAuthorized;
+  const isAuthorized =
+    Boolean(currentUser) &&
+    adminAuthStatus !== 'denied' &&
+    (adminAuthStatus === 'authorized' || isEmailAuthorized);
 
   const isFullSetCategorySelected =
     itemDept === 'women' &&
@@ -3781,16 +3785,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
-          {currentUser && !isEmailAuthorized && (
-            <div className="p-3.5 bg-red-950/60 border border-red-700 rounded-xl text-xs text-red-200 space-y-2">
-              <p className="font-bold uppercase tracking-wider">
-                Unauthorized Account: {currentUser.email}
-              </p>
-              <p>
-                Only authorized SAMO administration accounts verified in the
-                database can access <code>/admin</code>.
-              </p>
-            </div>
+          {currentUser && !isAuthorized && (
+            adminAuthStatus === 'checking' || adminAuthStatus === 'idle' ? (
+              <div className="p-3.5 bg-zinc-900/80 border border-zinc-700 rounded-xl text-xs text-zinc-200 space-y-1.5">
+                <p className="font-bold uppercase tracking-wider">
+                  Verifying Admin Access: {currentUser.email}
+                </p>
+                <p className="text-zinc-400">
+                  Confirming your account with SAMO server authorization...
+                </p>
+              </div>
+            ) : adminAuthStatus === 'error' ? (
+              <div className="p-3.5 bg-amber-950/60 border border-amber-700 rounded-xl text-xs text-amber-200 space-y-1.5">
+                <p className="font-bold uppercase tracking-wider">
+                  Unable to Verify Admin Access
+                </p>
+                <p>
+                  Could not reach the authorization server for{' '}
+                  <code>{currentUser.email}</code>. Please click Sign In below to
+                  retry.
+                </p>
+              </div>
+            ) : (
+              <div className="p-3.5 bg-red-950/60 border border-red-700 rounded-xl text-xs text-red-200 space-y-2">
+                <p className="font-bold uppercase tracking-wider">
+                  Unauthorized Account: {currentUser.email}
+                </p>
+                <p>
+                  Only authorized SAMO administration accounts verified in the
+                  database can access <code>/admin</code>.
+                </p>
+              </div>
+            )
           )}
 
           {authError && (
@@ -11881,9 +11907,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </h3>
                   <div className="divide-y divide-zinc-800 mt-2">
                     {admins.map((adm) => {
-                      const isSuper = SUPER_ADMIN_EMAILS.includes(
-                        adm.email.toLowerCase()
-                      );
+                      const isSuper =
+                        adm.isProtectedOwner === true ||
+                        adm.role === 'superadmin';
                       return (
                         <div
                           key={adm.email}

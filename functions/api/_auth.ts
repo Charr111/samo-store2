@@ -209,6 +209,61 @@ export function isEmailInAdminAllowlist(
   return false;
 }
 
+export interface ServerAdminRecord {
+  id: string;
+  email: string;
+  role: string;
+  addedBy: string;
+  createdAt: string;
+  isProtectedOwner: boolean;
+}
+
+export function mergeAuthoritativeAdmins(
+  rawAdmins: unknown
+): ServerAdminRecord[] {
+  const byEmail = new Map<string, ServerAdminRecord>();
+  for (const email of SUPER_ADMIN_EMAILS) {
+    const clean = email.trim().toLowerCase();
+    byEmail.set(clean, {
+      id: clean,
+      email: clean,
+      role: 'superadmin',
+      addedBy: 'System Bootstrap (Owner)',
+      createdAt: '2026-10-20T00:00:00.000Z',
+      isProtectedOwner: true,
+    });
+  }
+  if (Array.isArray(rawAdmins)) {
+    for (const adm of rawAdmins as Array<Record<string, unknown>>) {
+      const clean =
+        typeof adm?.email === 'string' ? adm.email.trim().toLowerCase() : '';
+      if (!clean || FORBIDDEN_ADMIN_EMAILS.includes(clean)) continue;
+      const isSuper = SUPER_ADMIN_EMAILS.includes(clean);
+      const createdAt =
+        (typeof adm.createdAt === 'string' && adm.createdAt) ||
+        (typeof adm.addedAt === 'string' && adm.addedAt) ||
+        '2026-10-20T00:00:00.000Z';
+      byEmail.set(clean, {
+        id: typeof adm.id === 'string' && adm.id ? adm.id : clean,
+        email: clean,
+        role: isSuper
+          ? 'superadmin'
+          : typeof adm.role === 'string' && adm.role
+            ? adm.role
+            : 'admin',
+        addedBy: isSuper
+          ? 'System Bootstrap (Owner)'
+          : typeof adm.addedBy === 'string' && adm.addedBy
+            ? adm.addedBy
+            : 'Super Admin',
+        createdAt,
+        isProtectedOwner: isSuper,
+      });
+    }
+  }
+  return Array.from(byEmail.values());
+}
+
 export async function verifyFirebaseAdminRequest(
   options: VerifyAdminAuthOptions
 ): Promise<VerifyAdminAuthResult> {
