@@ -38,6 +38,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   useBodyScrollLock(drawerOpen);
 
   useEffect(() => {
+    if (!drawerOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [drawerOpen]);
+
+  useEffect(() => {
     if (cartCount > prevCartCountRef.current) {
       setBagPulse(true);
       const timer = window.setTimeout(() => setBagPulse(false), 1200);
@@ -453,9 +464,68 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Slide-out Mega Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-x-0 top-16 bottom-0 z-50 flex bg-black/50 h-[calc(100dvh-4rem)] animate-[samoFadeIn_180ms_ease-out]">
-          <div className="w-full max-w-md bg-[#FFFFFF] text-zinc-950 h-full overflow-y-auto overscroll-contain border-r border-zinc-200 flex flex-col p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] animate-[samoSlideInLeft_240ms_cubic-bezier(0.16,1,0.3,1)]">
-            <div>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="SAMO Navigation Menu"
+          className="fixed inset-0 z-50 flex bg-black/50 animate-[samoFadeIn_180ms_ease-out]"
+        >
+          <div className="w-full max-w-md bg-[#FFFFFF] text-zinc-950 h-full border-r border-zinc-200 flex flex-col overflow-hidden animate-[samoSlideInLeft_240ms_cubic-bezier(0.16,1,0.3,1)]">
+            {/* Pinned Drawer Top Bar: always fixed inside the overlay so [X] never scrolls away */}
+            <div className="grid grid-cols-3 items-center px-4 md:px-6 h-16 border-b border-zinc-200 bg-[#FFFFFF] shrink-0">
+              <div className="flex items-center justify-start">
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="p-2 -ml-2 text-zinc-950 hover:bg-zinc-100 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex items-center justify-center">
+                <a
+                  href="/home"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/home', 'all');
+                    setDrawerOpen(false);
+                  }}
+                  aria-label="SAMO Home"
+                  className="inline-flex items-center justify-center shrink-0"
+                >
+                  <img
+                    src="https://images.samoweave.com/logo/samo-weave-logo.png"
+                    alt="SAMO"
+                    loading="eager"
+                    decoding="async"
+                    className="h-8 sm:h-9 md:h-10 w-auto max-w-[160px] sm:max-w-[190px] md:max-w-[220px] object-contain select-none"
+                  />
+                </a>
+              </div>
+              <div className="flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    onOpenCart();
+                  }}
+                  aria-label={`Shopping Bag (${cartCount} items)`}
+                  className="relative p-2 -mr-1.5 text-zinc-950 hover:bg-zinc-100 transition-colors cursor-pointer"
+                >
+                  <ShoppingBag className="w-5 h-5 stroke-[1.75]" />
+                  {cartCount > 0 && (
+                    <span className="absolute top-1 right-1 min-w-[15px] h-[15px] px-1 text-[9px] font-mono-tabular font-bold flex items-center justify-center leading-none bg-zinc-950 text-white">
+                      {cartCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Drawer Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+              <div>
               {/* Department Switcher Tabs */}
               <div className="grid grid-cols-2 border border-zinc-950 mb-6">
                 <button
@@ -554,6 +624,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </div>
           </div>
+        </div>
 
           {/* Click outside backdrop to close */}
           <div
