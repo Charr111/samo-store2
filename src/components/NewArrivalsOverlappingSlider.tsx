@@ -520,7 +520,7 @@ export const NewArrivalsOverlappingSlider: React.FC<
       : 1;
 
   return (
-    <div ref={containerRef} className="w-full overscroll-x-contain">
+    <div ref={containerRef} className="relative z-0 isolate w-full overscroll-x-contain">
       <motion.div
         ref={stageRef}
         onPointerDown={(e) => {
@@ -563,7 +563,7 @@ export const NewArrivalsOverlappingSlider: React.FC<
         onPan={handlePan}
         onPanEnd={handlePanEnd}
         style={{ height: layout.cardHeight }}
-        className="relative w-full overflow-hidden touch-pan-y overscroll-x-contain select-none cursor-grab active:cursor-grabbing"
+        className="relative isolate w-full overflow-hidden touch-pan-y overscroll-x-contain select-none cursor-grab active:cursor-grabbing"
       >
         {visibleSlice.map(({ product, index }) => (
           <OverlappingCard
