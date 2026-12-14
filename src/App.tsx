@@ -5283,7 +5283,7 @@ export default function App() {
           </div>
 
           {/* Col 3: Kids Categories */}
-          <div className="p-6 space-y-2">
+          <div className="p-6 space-y-2 sm:border-t lg:border-t-0 border-zinc-400">
             <div className="font-display font-bold uppercase tracking-[0.14em] mb-2">
               Kids
             </div>
@@ -5303,7 +5303,7 @@ export default function App() {
           </div>
 
           {/* Col 4: Discover the House & Dedicated Our Policies Section */}
-          <div className="p-6 space-y-5">
+          <div className="p-6 space-y-5 sm:border-t lg:border-t-0 border-zinc-400">
             <div className="space-y-2">
               <div className="font-display font-bold uppercase tracking-[0.14em] mb-2">
                 Discover the House
@@ -5376,9 +5376,9 @@ export default function App() {
           </div>
         </div>
 
-        <div className="px-6 py-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 text-[11px] uppercase tracking-wider text-zinc-800">
+        <div className="px-6 py-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4 text-[10px] sm:text-[11px] uppercase tracking-wider text-zinc-800">
           <span>© 2026 SAMO (EST. 1999) — ALL RIGHTS RESERVED</span>
-          <div className="flex items-center gap-3 -ml-1.5 sm:ml-0">
+          <div className="flex items-center gap-1 -ml-1 sm:ml-0">
             <a
               href="https://www.instagram.com/samoweave/"
               target="_blank"
@@ -5386,7 +5386,7 @@ export default function App() {
               data-testid="footer-instagram-link"
               aria-label="Follow SAMO on Instagram (@samoweave)"
               title="Instagram (@samoweave)"
-              className="p-1.5 text-zinc-950 hover:opacity-55 transition-opacity inline-flex items-center justify-center cursor-pointer"
+              className="px-1 py-1.5 text-zinc-950 hover:opacity-55 transition-opacity inline-flex items-center justify-center cursor-pointer"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -5410,7 +5410,7 @@ export default function App() {
               data-testid="footer-whatsapp-link"
               aria-label="Contact SAMO on WhatsApp (+961 70 224 767)"
               title="WhatsApp"
-              className="p-1.5 text-zinc-950 hover:opacity-55 transition-opacity inline-flex items-center justify-center cursor-pointer"
+              className="px-1 py-1.5 text-zinc-950 hover:opacity-55 transition-opacity inline-flex items-center justify-center cursor-pointer"
             >
               <svg
                 viewBox="0 0 24 24"
