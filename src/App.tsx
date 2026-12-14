@@ -5376,8 +5376,57 @@ export default function App() {
           </div>
         </div>
 
-        <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-[11px] uppercase tracking-wider text-zinc-800">
+        <div className="px-6 py-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 text-[11px] uppercase tracking-wider text-zinc-800">
           <span>© 2026 SAMO (EST. 1999) — ALL RIGHTS RESERVED</span>
+          <div className="flex items-center gap-3 -ml-1.5 sm:ml-0">
+            <a
+              href="https://www.instagram.com/samoweave/"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="footer-instagram-link"
+              aria-label="Follow SAMO on Instagram (@samoweave)"
+              title="Instagram (@samoweave)"
+              className="p-1.5 text-zinc-950 hover:opacity-55 transition-opacity inline-flex items-center justify-center cursor-pointer"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="w-[19px] h-[19px]"
+              >
+                <rect width="18" height="18" x="3" y="3" rx="5" ry="5" />
+                <circle cx="12" cy="12" r="4" />
+                <circle cx="17.2" cy="6.8" r="0.65" fill="currentColor" stroke="none" />
+              </svg>
+            </a>
+            <a
+              href="https://wa.me/96170224767"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="footer-whatsapp-link"
+              aria-label="Contact SAMO on WhatsApp (+961 70 224 767)"
+              title="WhatsApp"
+              className="p-1.5 text-zinc-950 hover:opacity-55 transition-opacity inline-flex items-center justify-center cursor-pointer"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="w-[19px] h-[19px]"
+              >
+                <path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21" />
+                <path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1" />
+              </svg>
+            </a>
+          </div>
         </div>
       </footer>
     </div>
