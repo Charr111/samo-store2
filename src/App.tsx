@@ -95,15 +95,7 @@ import {
   generateCatalogSeoSnapshot,
 } from './utils/seoLogic';
 import { mergeSizeGuideConfig } from './utils/sizeGuideLogic';
-import {
-  auth,
-  firebaseSignOut,
-  getAdminAuthHeaders,
-  googleProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  User,
-} from './lib/firebase';
+import type { User } from 'firebase/auth';
 import {
   deleteMediaFromR2,
   getShrinkUploadsEnabled,
@@ -116,11 +108,31 @@ import { NewArrivalsOverlappingSlider } from './components/NewArrivalsOverlappin
 import { ProductImage } from './components/ProductImage';
 import { CategoryBannerMedia } from './components/CategoryBannerMedia';
 import { CatalogProductCard } from './components/CatalogProductCard';
-import { ProductModal } from './components/ProductModal';
-import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
-import { NewsletterPopupModal } from './components/NewsletterPopupModal';
 import { FaqSection } from './components/FaqSection';
 
+let firebaseModCache: typeof import('./lib/firebase') | null = null;
+const loadFirebase = async () => {
+  if (!firebaseModCache) {
+    firebaseModCache = await import('./lib/firebase');
+  }
+  return firebaseModCache;
+};
+
+const ProductModal = React.lazy(() =>
+  import('./components/ProductModal').then((mod) => ({
+    default: mod.ProductModal,
+  }))
+);
+const CartCheckoutDrawer = React.lazy(() =>
+  import('./components/CartCheckoutDrawer').then((mod) => ({
+    default: mod.CartCheckoutDrawer,
+  }))
+);
+const NewsletterPopupModal = React.lazy(() =>
+  import('./components/NewsletterPopupModal').then((mod) => ({
+    default: mod.NewsletterPopupModal,
+  }))
+);
 const AdminDashboard = React.lazy(() =>
   import('./components/AdminDashboard').then((mod) => ({
     default: mod.AdminDashboard,
@@ -299,6 +311,7 @@ async function pushServerCatalogPatch(
   patch: Record<string, unknown>,
   options?: { skipSheetsPush?: boolean; forceSheetsPush?: boolean }
 ): Promise<void> {
+  const { auth, getAdminAuthHeaders } = await loadFirebase();
   if (!auth.currentUser) {
     return;
   }
@@ -773,6 +786,31 @@ export default function App() {
     );
   const [isNewsletterPopupOpen, setIsNewsletterPopupOpen] =
     useState<boolean>(false);
+  const [hasOpenedProductModal, setHasOpenedProductModal] = useState<boolean>(
+    () => Boolean(activeProductModal)
+  );
+  const [hasOpenedCartDrawer, setHasOpenedCartDrawer] = useState<boolean>(false);
+  const [hasOpenedNewsletterModal, setHasOpenedNewsletterModal] =
+    useState<boolean>(false);
+
+  useEffect(() => {
+    if (activeProductModal && !hasOpenedProductModal) {
+      setHasOpenedProductModal(true);
+    }
+  }, [activeProductModal, hasOpenedProductModal]);
+
+  useEffect(() => {
+    if (cartDrawerOpen && !hasOpenedCartDrawer) {
+      setHasOpenedCartDrawer(true);
+    }
+  }, [cartDrawerOpen, hasOpenedCartDrawer]);
+
+  useEffect(() => {
+    if (isNewsletterPopupOpen && !hasOpenedNewsletterModal) {
+      setHasOpenedNewsletterModal(true);
+    }
+  }, [isNewsletterPopupOpen, hasOpenedNewsletterModal]);
+
   const popupShownInCurrentVisitRef = useRef<boolean>(false);
   const [seoConfig, setSeoConfig] = useState<SeoConfigState>(() => {
     const stored = loadStored<SeoConfigState | null>(STORAGE_KEYS.seoConfig, null);
@@ -1494,21 +1532,35 @@ export default function App() {
     });
   }, [products]);
 
-  // Track Google Auth state for Admin login
+  const isAdminRoute = currentRoute === '/admin';
+
+  // Track Google Auth state for Admin login (lazy-loaded strictly on /admin)
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setCurrentUser(user);
-      if (!user) {
-        setAdmins([]);
-        setAdminAuthStatus('idle');
-      } else {
-        setAdminAuthStatus((prev) =>
-          prev === 'authorized' ? prev : 'checking'
-        );
-      }
-    });
-    return () => unsub();
-  }, []);
+    if (!isAdminRoute) return;
+    let cancelled = false;
+    let unsub: (() => void) | null = null;
+    void loadFirebase()
+      .then(({ auth, onAuthStateChanged }) => {
+        if (cancelled) return;
+        unsub = onAuthStateChanged(auth, (user) => {
+          if (cancelled) return;
+          setCurrentUser(user);
+          if (!user) {
+            setAdmins([]);
+            setAdminAuthStatus('idle');
+          } else {
+            setAdminAuthStatus((prev) =>
+              prev === 'authorized' ? prev : 'checking'
+            );
+          }
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (unsub) unsub();
+    };
+  }, [isAdminRoute]);
 
   const [adminSaveError, setAdminSaveError] = useState<string | null>(null);
 
@@ -1538,7 +1590,6 @@ export default function App() {
   const pullServerCatalogRef = useRef<
     ((opts?: { minIntervalMs?: number }) => Promise<void>) | null
   >(null);
-  const isAdminRoute = currentRoute === '/admin';
 
   // Cloudflare D1 Catalog Sync (Public GET /api/catalog on storefront; Authenticated GET /api/admin/state on /admin)
   useEffect(() => {
@@ -1587,21 +1638,40 @@ export default function App() {
       }
 
       try {
-        const reqHeaders: Record<string, string> = useAdminStateEndpoint
-          ? { ...(await getAdminAuthHeaders()) }
-          : {};
+        let reqHeaders: Record<string, string> = {};
+        if (useAdminStateEndpoint) {
+          const { getAdminAuthHeaders } = await loadFirebase();
+          reqHeaders = { ...(await getAdminAuthHeaders()) };
+        }
         if (lastServerEtagRef.current) {
           reqHeaders['If-None-Match'] = lastServerEtagRef.current;
         }
-        const res = await fetch(
-          useAdminStateEndpoint ? '/api/admin/state' : '/api/catalog',
-          {
-            cache: 'no-store',
-            ...(Object.keys(reqHeaders).length > 0
-              ? { headers: reqHeaders }
-              : {}),
+        let res: Response | null = null;
+        if (
+          !useAdminStateEndpoint &&
+          !lastServerEtagRef.current &&
+          typeof window !== 'undefined'
+        ) {
+          const earlyWin = window as unknown as {
+            __samoEarlyCatalogPromise?: Promise<Response | null>;
+          };
+          if (earlyWin.__samoEarlyCatalogPromise) {
+            const earlyPromise = earlyWin.__samoEarlyCatalogPromise;
+            earlyWin.__samoEarlyCatalogPromise = undefined;
+            res = await earlyPromise;
           }
-        );
+        }
+        if (!res) {
+          res = await fetch(
+            useAdminStateEndpoint ? '/api/admin/state' : '/api/catalog',
+            {
+              cache: 'no-store',
+              ...(Object.keys(reqHeaders).length > 0
+                ? { headers: reqHeaders }
+                : {}),
+            }
+          );
+        }
         if (res.status === 304) {
           lastServerSyncMsRef.current = Date.now();
           const etag304 = res.headers.get('ETag');
@@ -3260,6 +3330,7 @@ export default function App() {
 
     const emailDispatchPromise = (async () => {
       try {
+        const { getAdminAuthHeaders } = await loadFirebase();
         const authHeaders = await getAdminAuthHeaders({
           'Content-Type': 'application/json',
         });
@@ -3580,6 +3651,7 @@ export default function App() {
       )
     );
     try {
+      const { getAdminAuthHeaders } = await loadFirebase();
       const authHeaders = await getAdminAuthHeaders();
       const res = await fetch(
         `/api/newsletter/subscribers/${encodeURIComponent(id)}`,
@@ -4025,11 +4097,13 @@ export default function App() {
           currentUser={currentUser}
           adminAuthStatus={adminAuthStatus}
           onGoogleSignIn={async () => {
-            await signInWithPopup(auth, googleProvider);
+            const fb = firebaseModCache ?? (await loadFirebase());
+            await fb.signInWithPopup(fb.auth, fb.googleProvider);
             void pullServerCatalogRef.current?.();
           }}
           onSignOut={async () => {
-            await firebaseSignOut(auth);
+            const fb = firebaseModCache ?? (await loadFirebase());
+            await fb.firebaseSignOut(fb.auth);
           }}
           onNavigateHome={(route) => handleNavigate(route)}
           categories={categories}
@@ -5170,55 +5244,67 @@ export default function App() {
       </main>
 
       {/* SOLE ITEM POP-UP MODAL */}
-      <ProductModal
-        product={activeProductModal}
-        allProducts={publicProducts}
-        categories={categories}
-        sizeGuideConfig={sizeGuideConfig}
-        onClose={handleCloseProductModal}
-        onAddToCart={handleAddToCart}
-        onBuyNow={handleBuyNow}
-        onSubmitPreorder={handleSubmitPreorder}
-        showLowStockCount={showLowStockCount}
-        onOpenCart={(fromProd) => {
-          handleOpenCartDrawer('cart', fromProd || activeProductModal);
-        }}
-      />
+      {(hasOpenedProductModal || Boolean(activeProductModal)) && (
+        <React.Suspense fallback={null}>
+          <ProductModal
+            product={activeProductModal}
+            allProducts={publicProducts}
+            categories={categories}
+            sizeGuideConfig={sizeGuideConfig}
+            onClose={handleCloseProductModal}
+            onAddToCart={handleAddToCart}
+            onBuyNow={handleBuyNow}
+            onSubmitPreorder={handleSubmitPreorder}
+            showLowStockCount={showLowStockCount}
+            onOpenCart={(fromProd) => {
+              handleOpenCartDrawer('cart', fromProd || activeProductModal);
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {/* SHOPPING BAG & FULL LOCATION CHECKOUT DRAWER */}
-      <CartCheckoutDrawer
-        isOpen={cartDrawerOpen}
-        initialStep={cartDrawerInitialStep}
-        cartItems={cartItems}
-        products={publicProducts}
-        promoCodes={promoCodes}
-        orders={orders}
-        onClose={() => handleCloseCartDrawer(false)}
-        onSwipeBack={() => handleCloseCartDrawer(true)}
-        onUpdateQuantity={handleUpdateCartQuantity}
-        onRemoveItem={handleRemoveCartItem}
-        onAddToCart={handleAddToCart}
-        onSelectProduct={(prod) => {
-          handleCloseCartDrawer(false);
-          handleOpenProductModal(prod);
-        }}
-        onSubmitOrder={handleSubmitOrder}
-        codEnabled={codEnabled}
-        shippingFeeEnabled={siteBanners.shippingFeeEnabled !== false}
-        standardDeliveryFee={siteBanners.standardDeliveryFee ?? 6}
-        freeShippingThreshold={siteBanners.freeShippingThreshold ?? 100}
-        standardDeliveryCheckoutLabel={
-          siteBanners.standardDeliveryCheckoutLabel || ''
-        }
-      />
+      {(hasOpenedCartDrawer || cartDrawerOpen) && (
+        <React.Suspense fallback={null}>
+          <CartCheckoutDrawer
+            isOpen={cartDrawerOpen}
+            initialStep={cartDrawerInitialStep}
+            cartItems={cartItems}
+            products={publicProducts}
+            promoCodes={promoCodes}
+            orders={orders}
+            onClose={() => handleCloseCartDrawer(false)}
+            onSwipeBack={() => handleCloseCartDrawer(true)}
+            onUpdateQuantity={handleUpdateCartQuantity}
+            onRemoveItem={handleRemoveCartItem}
+            onAddToCart={handleAddToCart}
+            onSelectProduct={(prod) => {
+              handleCloseCartDrawer(false);
+              handleOpenProductModal(prod);
+            }}
+            onSubmitOrder={handleSubmitOrder}
+            codEnabled={codEnabled}
+            shippingFeeEnabled={siteBanners.shippingFeeEnabled !== false}
+            standardDeliveryFee={siteBanners.standardDeliveryFee ?? 6}
+            freeShippingThreshold={siteBanners.freeShippingThreshold ?? 100}
+            standardDeliveryCheckoutLabel={
+              siteBanners.standardDeliveryCheckoutLabel || ''
+            }
+          />
+        </React.Suspense>
+      )}
 
       {/* HOMEPAGE 10% OFF NEWSLETTER POP-UP MODAL */}
-      <NewsletterPopupModal
-        isOpen={isNewsletterPopupOpen}
-        config={newsletterPopupConfig}
-        onClose={() => setIsNewsletterPopupOpen(false)}
-        onSubscribe={handleSubscribePopupNewsletter}
-      />
+      {(hasOpenedNewsletterModal || isNewsletterPopupOpen) && (
+        <React.Suspense fallback={null}>
+          <NewsletterPopupModal
+            isOpen={isNewsletterPopupOpen}
+            config={newsletterPopupConfig}
+            onClose={() => setIsNewsletterPopupOpen(false)}
+            onSubscribe={handleSubscribePopupNewsletter}
+          />
+        </React.Suspense>
+      )}
 
       {/* MINIMAL ARCHITECTURAL FAQ SECTION RIGHT ABOVE THE FOOTER */}
       <FaqSection sizeGuideConfig={sizeGuideConfig} />

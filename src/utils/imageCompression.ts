@@ -1,4 +1,9 @@
-import { getAdminAuthHeaders } from '../lib/firebase';
+async function loadAdminAuthHeaders(
+  extraHeaders?: Record<string, string>
+): Promise<Record<string, string>> {
+  const { getAdminAuthHeaders } = await import('../lib/firebase');
+  return getAdminAuthHeaders(extraHeaders);
+}
 
 export interface ImageCompressionOptions {
   maxWidth?: number;
@@ -469,7 +474,7 @@ export async function uploadCompressedImageToR2(
     ? await compressImageToWebP(file, options)
     : await prepareOriginalQualityImage(file);
 
-  const authHeaders = await getAdminAuthHeaders({
+  const authHeaders = await loadAdminAuthHeaders({
     'Content-Type': 'application/json',
   });
   const response = await fetch('/api/r2-upload', {
@@ -594,7 +599,7 @@ export async function compressAndUploadEmailBannerJpg(file: File): Promise<{
       .slice(0, 36) || 'campaign';
     const fileName = `order-email-banner-${Date.now()}-${cleanStem}.jpg`;
 
-    const authHeaders = await getAdminAuthHeaders({
+    const authHeaders = await loadAdminAuthHeaders({
       'Content-Type': 'application/json',
     });
     const response = await fetch('/api/r2-upload', {
@@ -675,7 +680,7 @@ export async function deleteMediaFromR2(
   if (keys.length === 0) {
     return { deletedKeys: [] };
   }
-  const authHeaders = await getAdminAuthHeaders({
+  const authHeaders = await loadAdminAuthHeaders({
     'Content-Type': 'application/json',
   });
   const res = await fetch('/api/r2-delete', {
@@ -748,7 +753,7 @@ export async function uploadVideoFileToR2(file: File): Promise<{
     .slice(0, 50) || 'samo-hero-video';
   const fileName = `${Date.now()}-${safeBase}.${ext}`;
 
-  const authHeaders = await getAdminAuthHeaders({
+  const authHeaders = await loadAdminAuthHeaders({
     'Content-Type': 'application/json',
   });
   const response = await fetch('/api/r2-upload', {

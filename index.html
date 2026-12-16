@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="preconnect" href="https://images.samoweave.com" crossorigin />
+    <link rel="dns-prefetch" href="https://images.samoweave.com" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <script>
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin')) {
+        window.__samoEarlyCatalogPromise = fetch('/api/catalog', { cache: 'no-store' }).catch(function () { return null; });
+      }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&family=Cormorant+Garamond:wght@500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <!-- Google tag (gtag.js) & Google Tag Manager -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-03GJ428KCQ"></script>
     <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MX2GX4J6"></script>
@@ -77,11 +87,6 @@
     <link rel="icon" type="image/png" sizes="192x192" href="https://images.samoweave.com/logo/samo-favicon-S.png" />
     <link rel="shortcut icon" type="image/png" href="https://images.samoweave.com/logo/samo-favicon-S.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="https://images.samoweave.com/logo/samo-favicon-S.png" />
-    <link rel="preconnect" href="https://images.samoweave.com" crossorigin />
-    <link rel="dns-prefetch" href="https://images.samoweave.com" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400..800;1,400..700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500;1,600&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body class="bg-white text-zinc-950 antialiased selection:bg-zinc-950 selection:text-white">
     <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MX2GX4J6" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
