@@ -254,8 +254,168 @@ export const DESKTOP_BANNER_COMPRESSION_OPTIONS: ImageCompressionOptions = {
   maxHeight: 1600,
 };
 
+async function captureVideoFirstFrameAsPosterFile(
+  videoFile: File
+): Promise<File | null> {
+  if (
+    typeof document === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
+    return null;
+  }
+
+  let objectUrl: string | null = null;
+  let video: HTMLVideoElement | null = null;
+
+  try {
+    objectUrl = URL.createObjectURL(videoFile);
+    const v = document.createElement('video');
+    video = v;
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.src = objectUrl;
+
+    return await new Promise<File | null>((resolve) => {
+      let settled = false;
+      let captured = false;
+      let seekTimer: number | null = null;
+
+      const finish = (file: File | null) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(overallTimer);
+        if (seekTimer !== null) {
+          window.clearTimeout(seekTimer);
+          seekTimer = null;
+        }
+        v.removeEventListener('loadeddata', onLoadedData);
+        v.removeEventListener('seeked', onSeeked);
+        v.removeEventListener('error', onError);
+        resolve(file);
+      };
+
+      const overallTimer = window.setTimeout(() => finish(null), 4000);
+
+      const captureFrame = () => {
+        if (captured || settled) return;
+        captured = true;
+        if (seekTimer !== null) {
+          window.clearTimeout(seekTimer);
+          seekTimer = null;
+        }
+        try {
+          const srcW = v.videoWidth;
+          const srcH = v.videoHeight;
+          if (!srcW || !srcH) {
+            finish(null);
+            return;
+          }
+          const maxDim = 1280;
+          const longest = Math.max(srcW, srcH);
+          const scale = longest > maxDim ? maxDim / longest : 1;
+          const targetW = Math.max(1, Math.round(srcW * scale));
+          const targetH = Math.max(1, Math.round(srcH * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            finish(null);
+            return;
+          }
+          ctx.drawImage(v, 0, 0, targetW, targetH);
+
+          const toPosterFile = (blob: Blob | null) => {
+            if (!blob) {
+              finish(null);
+              return;
+            }
+            finish(
+              new File([blob], 'hero-poster.webp', {
+                type: blob.type || 'image/webp',
+              })
+            );
+          };
+
+          canvas.toBlob(
+            (webpBlob) => {
+              if (webpBlob) {
+                toPosterFile(webpBlob);
+                return;
+              }
+              canvas.toBlob((jpegBlob) => toPosterFile(jpegBlob), 'image/jpeg', 0.8);
+            },
+            'image/webp',
+            0.8
+          );
+        } catch {
+          finish(null);
+        }
+      };
+
+      const onSeeked = () => {
+        captureFrame();
+      };
+
+      const onLoadedData = () => {
+        if (settled) return;
+        const duration = v.duration;
+        if (Number.isFinite(duration) && duration > 0.1) {
+          const targetTime = Math.min(0.08, duration * 0.02);
+          if (targetTime > 0 && Math.abs(v.currentTime - targetTime) > 0.001) {
+            v.addEventListener('seeked', onSeeked, { once: true });
+            seekTimer = window.setTimeout(() => captureFrame(), 800);
+            try {
+              v.currentTime = targetTime;
+              return;
+            } catch {
+              captureFrame();
+              return;
+            }
+          }
+        }
+        captureFrame();
+      };
+
+      const onError = () => {
+        finish(null);
+      };
+
+      v.addEventListener('loadeddata', onLoadedData, { once: true });
+      v.addEventListener('error', onError, { once: true });
+      try {
+        v.load();
+      } catch {
+        // Some browsers auto-load on src assignment
+      }
+    });
+  } catch {
+    return null;
+  } finally {
+    if (video) {
+      try {
+        video.pause();
+        video.src = '';
+        video.load();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    if (objectUrl) {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+}
+
 interface R2VideoUploadButtonProps {
-  onUploaded: (url: string) => void;
+  onUploaded: (url: string, posterUrl?: string) => void;
   ariaLabel: string;
   label?: string;
 }
@@ -280,8 +440,27 @@ const R2VideoUploadButton: React.FC<R2VideoUploadButtonProps> = ({
 
     try {
       const result = await uploadVideoFileToR2(file);
-      onUploaded(result.url);
-      setStatusMessage(`✓ Uploaded Video (${result.sizeKB} KB)`);
+      let posterUrl: string | undefined;
+      try {
+        const posterFile = await captureVideoFirstFrameAsPosterFile(file);
+        if (posterFile) {
+          const uploadedPoster = await uploadCompressedImageToR2(posterFile, {
+            maxWidth: 1280,
+            maxHeight: 1280,
+            quality: 0.8,
+            forceShrink: true,
+          });
+          posterUrl = uploadedPoster.url;
+        }
+      } catch {
+        // Best-effort poster generation; never block video upload
+      }
+      onUploaded(result.url, posterUrl);
+      setStatusMessage(
+        posterUrl
+          ? `✓ Uploaded Video (${result.sizeKB} KB) + Instant Poster`
+          : `✓ Uploaded Video (${result.sizeKB} KB)`
+      );
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Failed to upload video.';
@@ -6122,12 +6301,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               ? 'Replace Video'
                               : 'Upload Video'
                           }
-                          onUploaded={(url) => {
+                          onUploaded={(url, posterUrl) => {
                             const oldUrl = localSiteBanners.homeHeroVideoUrl;
+                            const oldPosterUrl =
+                              localSiteBanners.homeHeroImageUrl;
                             const next = {
                               ...localSiteBanners,
                               homeHeroMediaType: 'video' as const,
                               homeHeroVideoUrl: url,
+                              ...(posterUrl
+                                ? { homeHeroImageUrl: posterUrl }
+                                : {}),
                             };
                             setLocalSiteBanners(next);
                             onUpdateSiteBanners(next);
@@ -6135,8 +6319,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               url,
                               next.homeHeroDesktopVideoUrl,
                             ]);
+                            if (
+                              posterUrl &&
+                              oldPosterUrl &&
+                              oldPosterUrl.trim() &&
+                              !oldPosterUrl.startsWith('studio://') &&
+                              oldPosterUrl !== posterUrl &&
+                              oldPosterUrl !== next.homeHeroDesktopImageUrl
+                            ) {
+                              deleteMediaFromR2(oldPosterUrl).catch(() => {});
+                            }
                             setBannerFeedback(
-                              '✓ Uploaded & Activated New Homepage Hero Video'
+                              posterUrl
+                                ? '✓ Uploaded & Activated New Homepage Hero Video + Auto-Generated Instant Poster'
+                                : '✓ Uploaded & Activated New Homepage Hero Video'
                             );
                           }}
                         />
@@ -6224,13 +6420,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 ? 'Replace Desktop Video'
                                 : 'Upload Desktop Version (Optional)'
                             }
-                            onUploaded={(url) => {
+                            onUploaded={(url, posterUrl) => {
                               const oldDesktopUrl =
                                 localSiteBanners.homeHeroDesktopVideoUrl;
+                              const oldDesktopPosterUrl =
+                                localSiteBanners.homeHeroDesktopImageUrl;
                               const next = {
                                 ...localSiteBanners,
                                 homeHeroMediaType: 'video' as const,
                                 homeHeroDesktopVideoUrl: url,
+                                ...(posterUrl
+                                  ? { homeHeroDesktopImageUrl: posterUrl }
+                                  : {}),
                               };
                               setLocalSiteBanners(next);
                               onUpdateSiteBanners(next);
@@ -6238,8 +6439,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 url,
                                 next.homeHeroVideoUrl,
                               ]);
+                              if (
+                                posterUrl &&
+                                oldDesktopPosterUrl &&
+                                oldDesktopPosterUrl.trim() &&
+                                !oldDesktopPosterUrl.startsWith('studio://') &&
+                                oldDesktopPosterUrl !== posterUrl &&
+                                oldDesktopPosterUrl !== next.homeHeroImageUrl
+                              ) {
+                                deleteMediaFromR2(oldDesktopPosterUrl).catch(
+                                  () => {}
+                                );
+                              }
                               setBannerFeedback(
-                                '✓ Uploaded & Activated Desktop Homepage Hero Video'
+                                posterUrl
+                                  ? '✓ Uploaded & Activated Desktop Homepage Hero Video + Auto-Generated Instant Poster'
+                                  : '✓ Uploaded & Activated Desktop Homepage Hero Video'
                               );
                             }}
                           />
