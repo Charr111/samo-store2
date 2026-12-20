@@ -455,6 +455,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
   const [activeIndex, setActiveIndex] = useState(0);
   const [focusPhase, setFocusPhase] = useState<'idle' | 'entering' | 'focused' | 'exiting'>('idle');
   const [showVideoSurface, setShowVideoSurface] = useState(false);
+  const [prewarmExitCutout, setPrewarmExitCutout] = useState(false);
   const [activePinId, setActivePinId] = useState<string | null>(null);
   const [hoveredPinId, setHoveredPinId] = useState<string | null>(null);
   const [mobileSheetProduct, setMobileSheetProduct] = useState<SamoProductItem | null>(null);
@@ -525,7 +526,6 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
   const shareTimerRef = useRef<number | null>(null);
   const bagDropTimerRef = useRef<number | null>(null);
   const turnaroundVideoRef = useRef<HTMLVideoElement | null>(null);
-  const exitFinishRafRef = useRef<number | null>(null);
   const syncPlayStartedUrlRef = useRef<string | null>(null);
   const hasPreloadedBagLogoRef = useRef(false);
   const hasPlayedIntroNudgeRef = useRef(false);
@@ -577,7 +577,6 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
       if (morphTimerRef.current !== null) window.clearTimeout(morphTimerRef.current);
       if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
       if (bagDropTimerRef.current !== null) window.clearTimeout(bagDropTimerRef.current);
-      if (exitFinishRafRef.current !== null) window.cancelAnimationFrame(exitFinishRafRef.current);
     };
   }, []);
 
@@ -705,6 +704,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
     setVideoFailed(false);
     if (focusPhase === 'idle') {
       setShowVideoSurface(false);
+      setPrewarmExitCutout(false);
       syncPlayStartedUrlRef.current = null;
       const vid = turnaroundVideoRef.current;
       if (vid) {
@@ -739,10 +739,6 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
   }, [activeLook?.id, activeLook?.turnaroundVideoUrl, isNearViewport, isFocused]);
 
   const resetFocusImmediate = useCallback(() => {
-    if (exitFinishRafRef.current !== null) {
-      window.cancelAnimationFrame(exitFinishRafRef.current);
-      exitFinishRafRef.current = null;
-    }
     syncPlayStartedUrlRef.current = null;
     const vid = turnaroundVideoRef.current;
     if (vid) {
@@ -753,6 +749,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
       }
     }
     setShowVideoSurface(false);
+    setPrewarmExitCutout(false);
     setFocusPhase('idle');
     setActivePinId(null);
   }, []);
@@ -767,24 +764,18 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
       }
     }
     syncPlayStartedUrlRef.current = null;
-    if (exitFinishRafRef.current !== null) {
-      window.cancelAnimationFrame(exitFinishRafRef.current);
-      exitFinishRafRef.current = null;
-    }
     // Single atomic React batch: hide <video> AND show identical .webp <img> in the exact same GPU frame (ZERO double-exposure, ZERO flash!)
     setShowVideoSurface(false);
+    setPrewarmExitCutout(false);
     setFocusPhase('idle');
   }, []);
 
   const enterFocusMode = useCallback(
     (targetLook?: RunwayLook) => {
       const look = targetLook ?? activeLook;
-      if (exitFinishRafRef.current !== null) {
-        window.cancelAnimationFrame(exitFinishRafRef.current);
-        exitFinishRafRef.current = null;
-      }
       setActivePinId(null);
       setVideoFailed(false);
+      setPrewarmExitCutout(false);
       setIsNearViewport(true);
       setIsInViewport(true);
 
@@ -879,6 +870,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
     let rafId: number | null = null;
     let vfcId: number | null = null;
     let revealed = false;
+    let exitWarmed = false;
 
     const revealSurface = () => {
       if (cancelled || revealed) return;
@@ -950,7 +942,11 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
             return;
           }
         } else if (focusPhase === 'exiting') {
-          if (vid.ended || vid.currentTime >= dur - 0.06) {
+          if (!exitWarmed && vid.currentTime >= dur - 0.18) {
+            exitWarmed = true;
+            setPrewarmExitCutout(true);
+          }
+          if (vid.ended || vid.currentTime >= dur - 0.03) {
             finishExitZeroFlash();
             return;
           }
@@ -1690,7 +1686,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
                     {/* Zero-blur softbox radial floor shadow beneath feet */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute bottom-[2px] left-1/2 -translate-x-1/2 w-[58%] h-[16px] rounded-full"
+                      className="pointer-events-none absolute bottom-[2px] left-1/2 -translate-x-1/2 w-[58%] h-[16px] rounded-full transition-opacity duration-200"
                       style={{
                         background:
                           'radial-gradient(ellipse at center, rgba(9,9,11,0.22) 0%, rgba(9,9,11,0.08) 48%, rgba(9,9,11,0) 76%)',
@@ -1703,7 +1699,24 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
                       className="relative h-full aspect-[560/810] max-w-full flex items-end justify-center"
                       style={{ filter: depthFilter }}
                     >
-                      {/* LAYER A (z-10): Active Hero Focus Motion Video — pre-mounted metadata/auto, played synchronously on tap! */}
+                      {/* LAYER A (z-10): Crisp .webp cutout behind opaque video — prewarmed on exit so iOS Safari GPU texture is ready before video hides */}
+                      <img
+                        src={look.modelImageUrl}
+                        alt={look.title}
+                        draggable={false}
+                        loading={pose.visible || isNearViewport ? 'eager' : 'lazy'}
+                        decoding={pose.isHero ? 'sync' : 'async'}
+                        fetchPriority={pose.visible && isInViewport ? 'high' : 'low'}
+                        style={{
+                          opacity:
+                            shouldApplyMultiply && showVideoSurface && !prewarmExitCutout
+                              ? 0
+                              : 1,
+                        }}
+                        className="relative z-10 h-full w-full object-contain object-bottom pointer-events-none select-none"
+                      />
+
+                      {/* LAYER B (z-20): Active Hero Focus Motion Video — pre-mounted metadata/auto, played synchronously on tap! */}
                       {shouldMountTurnaroundVideo && (
                         <video
                           key={`${look.id}-${look.turnaroundVideoUrl}`}
@@ -1726,27 +1739,16 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
                           onError={() => {
                             setVideoFailed(true);
                             setShowVideoSurface(false);
+                            setPrewarmExitCutout(false);
                             if (focusPhase === 'exiting') {
                               setFocusPhase('idle');
                             } else if (focusPhase === 'entering') {
                               setFocusPhase('focused');
                             }
                           }}
-                          className="absolute inset-0 z-10 h-full w-full object-contain object-bottom pointer-events-none select-none"
+                          className="absolute inset-0 z-20 h-full w-full object-contain object-bottom pointer-events-none select-none"
                         />
                       )}
-
-                      {/* LAYER B (z-20): Crisp .webp cutout — Center + Left/Right load eager at low priority so Hero Video wins t=0s while Scroll #1 is 100% instant! */}
-                      <img
-                        src={look.modelImageUrl}
-                        alt={look.title}
-                        draggable={false}
-                        loading={pose.visible || isNearViewport ? 'eager' : 'lazy'}
-                        decoding="async"
-                        fetchPriority={pose.visible && isInViewport ? 'high' : 'low'}
-                        style={{ opacity: shouldApplyMultiply && showVideoSurface ? 0 : 1 }}
-                        className="relative z-20 h-full w-full object-contain object-bottom pointer-events-none select-none"
-                      />
 
                       {/* Desktop-only subtle hover cue ("STEP FORWARD") — zero mobile clutter */}
                       <AnimatePresence>
