@@ -1,3 +1,5 @@
+import type { RunwaySectionConfig } from './runway.ts';
+
 export type Department = 'women' | 'kids';
 
 export type SizeType =
@@ -285,6 +287,7 @@ export interface SiteBannersConfig {
   googleSheetsSync?: GoogleSheetsSyncConfig;
   /** Ordered list of up to 4 Women product IDs featured in the /home "THE EDIT" section */
   homeTheEditProductIds?: string[];
+  runwayConfig?: RunwaySectionConfig;
   categoryBanners: Record<string, CategoryBannerConfig>;
 }
 

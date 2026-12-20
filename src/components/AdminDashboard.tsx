@@ -115,6 +115,13 @@ import { CategoryBannerMedia } from './CategoryBannerMedia';
 import { CategoryBannerVideoControls } from './CategoryBannerVideoControls';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { AdminTheEditSection } from './AdminTheEditSection';
+import { DEFAULT_RUNWAY_CONFIG } from '../utils/runwayDefaults';
+import { uploadRunwayCutoutToR2 } from '../utils/runwayImageShrink';
+const AdminRunwaySection = React.lazy(() =>
+  import('./AdminRunwaySection').then((mod) => ({
+    default: mod.AdminRunwaySection,
+  }))
+);
 import {
   compressAndUploadEmailBannerJpg,
   deleteMediaFromR2,
@@ -621,6 +628,7 @@ type AdminSectionTab =
   | 'items'
   | 'categories'
   | 'banners'
+  | 'runway'
   | 'orders'
   | 'preorders'
   | 'promos'
@@ -4073,6 +4081,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       badge: 6,
     },
     {
+      id: 'runway',
+      label: 'The Runway',
+      shortLabel: 'Runway',
+      icon: <Layers className="w-4 h-4 shrink-0" />,
+      badge: (localSiteBanners.runwayConfig || DEFAULT_RUNWAY_CONFIG).looks.length,
+    },
+    {
       id: 'orders',
       label: 'Client Orders',
       shortLabel: 'Orders',
@@ -6093,6 +6108,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               (Clearly marked slots for Homepage Video, Homepage Middle Banner,
                3 Homepage Bottom Banners, and Showroom Page Hero Banner)
              ===================================================================== */}
+          {activeTab === 'runway' && (
+            <React.Suspense
+              fallback={
+                <div className="p-8 rounded-2xl bg-[#18181C] border border-zinc-800 text-xs font-mono-tabular uppercase tracking-widest text-zinc-400">
+                  Loading Runway Manager...
+                </div>
+              }
+            >
+              <AdminRunwaySection
+                config={localSiteBanners.runwayConfig || DEFAULT_RUNWAY_CONFIG}
+                products={products}
+                onSave={async (nextRunwayConfig) => {
+                  const next: SiteBannersConfig = {
+                    ...localSiteBanners,
+                    runwayConfig: nextRunwayConfig,
+                  };
+                  setLocalSiteBanners(next);
+                  await onUpdateSiteBanners(next);
+                }}
+                onResetDefaults={() => DEFAULT_RUNWAY_CONFIG}
+                onUploadCutoutFile={uploadRunwayCutoutToR2}
+                onUploadTurnaroundVideoFile={uploadVideoFileToR2}
+                onDeleteMediaUrls={async (urls) => {
+                  if (urls.length > 0) {
+                    await deleteMediaFromR2(urls);
+                  }
+                }}
+              />
+            </React.Suspense>
+          )}
+
           {activeTab === 'banners' && (
             <div className="space-y-8">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-5">

@@ -276,6 +276,10 @@
   html.samo-ios-iab .samo-home-kids-banner {
     height: calc(var(--samo-iab-svh, 1svh) * 74);
   }
+
+  html.samo-ios-iab .samo-runway-stage-mobile {
+    height: calc(var(--samo-iab-svh, 1svh) * 56);
+  }
 }
 
 @media (max-width: 639px) {

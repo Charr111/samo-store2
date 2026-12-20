@@ -19,6 +19,7 @@ import type {
   SiteBannersConfig,
   SizeType,
 } from '../types/samo.ts';
+import { DEFAULT_RUNWAY_CONFIG, mergeRunwayConfig } from './runwayDefaults.ts';
 
 export const PREBUILT_MATERIALS: readonly string[] = [
   'Cow Leather',
@@ -2931,6 +2932,7 @@ export function buildDefaultSiteBanners(
       lastSyncedAt: '',
       lastSyncStatus: '',
     },
+    runwayConfig: DEFAULT_RUNWAY_CONFIG,
     categoryBanners,
   };
 }
@@ -3198,6 +3200,7 @@ export function mergeSiteBannersConfig(
           .map((id) => id.trim())
           .slice(0, 4)
       : DEFAULT_HOME_THE_EDIT_ITEMS.map((item) => item.id),
+    runwayConfig: mergeRunwayConfig(stored.runwayConfig),
     categoryBanners: mergedCategoryBanners,
   };
 }

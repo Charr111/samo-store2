@@ -95,6 +95,7 @@ import {
   generateCatalogSeoSnapshot,
 } from './utils/seoLogic';
 import { mergeSizeGuideConfig } from './utils/sizeGuideLogic';
+import { DEFAULT_RUNWAY_CONFIG } from './utils/runwayDefaults';
 import type { User } from 'firebase/auth';
 import {
   deleteMediaFromR2,
@@ -136,6 +137,11 @@ const NewsletterPopupModal = React.lazy(() =>
 const AdminDashboard = React.lazy(() =>
   import('./components/AdminDashboard').then((mod) => ({
     default: mod.AdminDashboard,
+  }))
+);
+const RunwayLookbookSection = React.lazy(() =>
+  import('./components/RunwayLookbookSection').then((mod) => ({
+    default: mod.RunwayLookbookSection,
   }))
 );
 
@@ -1245,7 +1251,7 @@ export default function App() {
   // Normalize initial root path '/' to '/home' and listen for browser back/forward
   useEffect(() => {
     if (window.location.pathname === '/' || window.location.pathname === '') {
-      window.history.replaceState({}, '', '/home');
+      window.history.replaceState({}, '', '/home' + (window.location.search || ''));
     }
     const onPopState = (event: PopStateEvent) => {
       const stateObj = (event.state || {}) as {
@@ -4515,6 +4521,40 @@ export default function App() {
                     headlineSize={siteBanners.heroHeadlineSize || 'md'}
                   />
                 </div>
+
+                {/* Section 1B: THE RUNWAY — Interactive Studio Lookbook (Hidden by default; preview via ?runwayPreview=1 or toggle Visible in /admin -> The Runway) */}
+                {(siteBanners.runwayConfig?.enabled ||
+                  (typeof window !== 'undefined' &&
+                    new URLSearchParams(window.location.search).get('runwayPreview') === '1')) && (
+                  <React.Suspense fallback={null}>
+                    <RunwayLookbookSection
+                      config={siteBanners.runwayConfig || DEFAULT_RUNWAY_CONFIG}
+                      products={publicProducts}
+                      shareBasePath="/home"
+                      onAddToBag={(product, size, color, colorImage) => {
+                        const matched = publicProducts.find((item) => item.id === product.id);
+                        if (matched) handleAddToCart(matched, size, color, colorImage);
+                      }}
+                      onAddFullLook={(items) => {
+                        items.forEach((it) => {
+                          const matched = publicProducts.find((item) => item.id === it.product.id);
+                          if (matched) handleAddToCart(matched, it.size, it.color, it.colorImage);
+                        });
+                        const prefersReduced =
+                          typeof window !== 'undefined' &&
+                          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                        window.setTimeout(
+                          () => handleOpenCartDrawer('cart', null),
+                          prefersReduced ? 900 : 1680
+                        );
+                      }}
+                      onOpenProductModal={(product) => {
+                        const matched = publicProducts.find((item) => item.id === product.id);
+                        if (matched) handleOpenProductModal(matched);
+                      }}
+                    />
+                  </React.Suspense>
+                )}
 
                 {/* Section 2: Prada-Inspired Women Categories Section under Hero Video (Jackets, Trousers, Skirts, Denim — 2-Col Mobile / 4-Col Desktop 4:5 Studio Grid) */}
                 <section className="w-full bg-white pt-10 pb-8">
