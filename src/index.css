@@ -277,8 +277,16 @@
     height: calc(var(--samo-iab-svh, 1svh) * 74);
   }
 
-  html.samo-ios-iab .samo-runway-stage-mobile {
-    height: calc(var(--samo-iab-svh, 1svh) * 56);
+  .samo-runway-section-mobile {
+    min-height: calc(100vh - 4rem);
+  }
+  @supports (min-height: 100lvh) {
+    .samo-runway-section-mobile {
+      min-height: calc(100lvh - 4rem);
+    }
+  }
+  html.samo-ios-iab .samo-runway-section-mobile {
+    min-height: calc(var(--samo-iab-svh, 1svh) * 100 - 4rem);
   }
 }
 

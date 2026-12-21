@@ -1465,20 +1465,36 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
     <section
       ref={sectionRef}
       aria-label={config.title || 'The Runway'}
-      className="relative z-0 isolate scroll-mt-16 w-full bg-[#FAFAFA] border-y border-zinc-200/75"
+      className={`relative z-0 isolate scroll-mt-16 w-full bg-[#FAFAFA] border-y border-zinc-200/75 ${
+        isMobile ? 'samo-runway-section-mobile flex flex-col' : ''
+      }`}
     >
       <div
-        className={`max-w-[1440px] mx-auto ${
-          isMobile ? 'px-0 pt-6 pb-4' : 'px-6 lg:px-10 pt-12 pb-9 lg:pt-14 lg:pb-11'
+        className={`w-full max-w-[1440px] mx-auto ${
+          isMobile
+            ? 'grow flex flex-col px-0 pt-5 pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+1.125rem))]'
+            : 'px-6 lg:px-10 pt-12 pb-9 lg:pt-14 lg:pb-11'
         }`}
       >
-        <div className={isMobile ? 'flex flex-col gap-1' : 'flex items-stretch gap-8 xl:gap-10'}>
+        <div
+          className={
+            isMobile
+              ? 'grow flex flex-col justify-between gap-2'
+              : 'flex items-stretch gap-8 xl:gap-10'
+          }
+        >
           {/* LEFT / MAIN RUNWAY STAGE COLUMN */}
-          <div className="flex-1 min-w-0 flex flex-col justify-between">
+          <div
+            className={
+              isMobile
+                ? 'grow min-w-0 flex flex-col'
+                : 'flex-1 min-w-0 flex flex-col justify-between'
+            }
+          >
             {/* Header Bar */}
             <div
-              className={`relative z-10 flex items-start justify-between gap-4 ${
-                isMobile ? 'px-4 sm:px-6 mb-2.5' : 'mb-4'
+              className={`relative z-10 flex items-start justify-between gap-4 shrink-0 ${
+                isMobile ? 'px-4 sm:px-6 mb-1.5' : 'mb-4'
               }`}
             >
               <div className="min-w-0">
@@ -1553,7 +1569,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
                 isFocused ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
               } ${
                 isMobile
-                  ? 'h-[54svh] min-[380px]:h-[56svh] min-h-[385px] min-[380px]:min-h-[415px] max-h-[520px] md:h-[58svh] md:max-h-[580px] samo-runway-stage-mobile'
+                  ? 'grow min-h-[345px] min-[380px]:min-h-[390px] max-h-[432px] min-[380px]:max-h-[484px] md:max-h-[550px] mt-auto samo-runway-stage-mobile'
                   : 'h-[520px] xl:h-[575px]'
               }`}
             >
