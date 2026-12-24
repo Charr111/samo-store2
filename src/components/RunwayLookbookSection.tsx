@@ -1470,10 +1470,10 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
       }`}
     >
       <div
-        className={`w-full max-w-[1440px] mx-auto ${
+        className={`w-full max-w-[1560px] mx-auto ${
           isMobile
             ? 'grow flex flex-col px-0 pt-5 pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+1.125rem))]'
-            : 'px-6 lg:px-10 pt-7 pb-6 lg:pt-8 lg:pb-7'
+            : 'px-5 lg:px-7 pt-7 pb-6 lg:pt-8 lg:pb-7'
         }`}
       >
         <div
@@ -1925,7 +1925,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
 
           {/* RIGHT SIDEBAR (Desktop — Videos 2 & 7) */}
           {!isMobile && (
-            <aside className="w-[296px] xl:w-[316px] shrink-0 mt-10 bg-white border border-zinc-200/85 rounded-[14px] flex flex-col overflow-hidden shadow-[0_2px_20px_rgba(9,9,11,0.035)]">
+            <aside className="w-[304px] xl:w-[324px] shrink-0 self-center bg-white border border-zinc-200/85 rounded-[14px] flex flex-col overflow-hidden shadow-[0_2px_20px_rgba(9,9,11,0.035)]">
               <div className="px-4 pt-4 pb-2.5 border-b border-zinc-100">
                 <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-zinc-950">
                   In this look
