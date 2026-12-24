@@ -1473,14 +1473,14 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
         className={`w-full max-w-[1440px] mx-auto ${
           isMobile
             ? 'grow flex flex-col px-0 pt-5 pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+1.125rem))]'
-            : 'px-6 lg:px-10 pt-12 pb-9 lg:pt-14 lg:pb-11'
+            : 'px-6 lg:px-10 pt-7 pb-6 lg:pt-8 lg:pb-7'
         }`}
       >
         <div
           className={
             isMobile
               ? 'grow flex flex-col justify-between gap-2'
-              : 'flex items-stretch gap-8 xl:gap-10'
+              : 'flex items-start gap-5 xl:gap-6'
           }
         >
           {/* LEFT / MAIN RUNWAY STAGE COLUMN */}
@@ -1494,7 +1494,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
             {/* Header Bar */}
             <div
               className={`relative z-10 flex items-start justify-between gap-4 shrink-0 ${
-                isMobile ? 'px-4 sm:px-6 mb-1.5' : 'mb-4'
+                isMobile ? 'px-4 sm:px-6 mb-1.5' : 'mb-2.5'
               }`}
             >
               <div className="min-w-0">
@@ -1570,7 +1570,7 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
               } ${
                 isMobile
                   ? 'grow min-h-[345px] min-[380px]:min-h-[390px] max-h-[432px] min-[380px]:max-h-[484px] md:max-h-[550px] mt-auto samo-runway-stage-mobile'
-                  : 'h-[520px] xl:h-[575px]'
+                  : 'h-[480px] xl:h-[520px] 2xl:h-[560px]'
               }`}
             >
               {/* Subtle architectural studio horizon floor gradient */}
@@ -1925,15 +1925,15 @@ export const RunwayLookbookSection: React.FC<RunwayLookbookSectionProps> = ({
 
           {/* RIGHT SIDEBAR (Desktop — Videos 2 & 7) */}
           {!isMobile && (
-            <aside className="w-[344px] xl:w-[376px] shrink-0 bg-white border border-zinc-200/85 rounded-[14px] flex flex-col justify-between overflow-hidden shadow-[0_2px_20px_rgba(9,9,11,0.035)]">
-              <div className="px-5 pt-5 pb-3 border-b border-zinc-100">
+            <aside className="w-[296px] xl:w-[316px] shrink-0 mt-10 bg-white border border-zinc-200/85 rounded-[14px] flex flex-col overflow-hidden shadow-[0_2px_20px_rgba(9,9,11,0.035)]">
+              <div className="px-4 pt-4 pb-2.5 border-b border-zinc-100">
                 <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-zinc-950">
                   In this look
                 </h3>
                 <p className="text-[11px] text-zinc-500 mt-0.5">{activeLook.title}</p>
               </div>
 
-              <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 max-h-[430px] xl:max-h-[480px]">
+              <div className="overflow-y-auto px-3.5 py-2.5 space-y-2 max-h-[300px] xl:max-h-[340px]">
                 {resolvedPins.map(({ pin, indexNumber, product }) => {
                   const pricing = getEffectiveProductPrice(product);
                   const isExpanded = activePinId === pin.id;
